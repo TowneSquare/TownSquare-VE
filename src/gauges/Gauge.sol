@@ -2,15 +2,9 @@
 pragma solidity ^0.8.24;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {
-    SafeERC20
-} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {
-    ERC2771Context
-} from "@openzeppelin/contracts/metatx/ERC2771Context.sol";
-import {
-    ReentrancyGuardTransient
-} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ERC2771Context} from "@openzeppelin/contracts/metatx/ERC2771Context.sol";
+import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {TownsquareTimeLibrary} from "../libraries/TownsquareTimeLibrary.sol";
 
 import {IGaugeFactory} from "../interfaces/factories/IGaugeFactory.sol";
@@ -18,9 +12,7 @@ import {IGaugeFactory} from "../interfaces/factories/IGaugeFactory.sol";
 import {Context} from "@openzeppelin/contracts/utils/Context.sol";
 
 import "@openzeppelin/contracts/access/AccessControl.sol";
-import {
-    MerkleProof
-} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
+import {MerkleProof} from "@openzeppelin/contracts/utils/cryptography/MerkleProof.sol";
 
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
@@ -65,6 +57,8 @@ contract Gauge is Context, ReentrancyGuardTransient {
 
     mapping(uint256 => uint256) public collateralRewardRateByEpoch;
 
+    mapping(bytes32 => mapping(address => bool)) public claimed;
+
     error NotAlive();
     error NotAuthorized();
     error NotVoter();
@@ -77,6 +71,7 @@ contract Gauge is Context, ReentrancyGuardTransient {
     error InsufficientContractBalance();
     error ZeroRoot();
     error InvalidSplit();
+    error AlreadyClaimed();
 
     event NotifyReward(address indexed from, uint256 amount);
     event MerkleRootUpdated(bytes32 root);
@@ -108,21 +103,20 @@ contract Gauge is Context, ReentrancyGuardTransient {
         emit MerkleRootUpdated(_root);
     }
 
-    function getReward(
-        uint256 reward,
-        bytes32[] calldata proof
-    ) external nonReentrant {
-        if (root == bytes32(0)) revert MerkleRootNotSet();
+    function getReward(uint256 reward, bytes32[] calldata proof) external nonReentrant {
+        bytes32 _root = root;
+        if (_root == bytes32(0)) revert MerkleRootNotSet();
+        if (claimed[_root][msg.sender]) revert AlreadyClaimed();
 
-        bytes32 leaf = keccak256(
-            bytes.concat(keccak256(abi.encode(msg.sender, reward)))
-        );
-        if (!MerkleProof.verify(proof, root, leaf)) revert InvalidProof();
+        bytes32 leaf = keccak256(bytes.concat(keccak256(abi.encode(msg.sender, reward))));
+        if (!MerkleProof.verify(proof, _root, leaf)) revert InvalidProof();
 
         if (reward == 0) revert ZeroAmount();
-        if (IERC20(rewardToken).balanceOf(address(this)) < reward)
+        if (IERC20(rewardToken).balanceOf(address(this)) < reward) {
             revert InsufficientContractBalance();
+        }
 
+        claimed[_root][msg.sender] = true;
         IERC20(rewardToken).safeTransfer(msg.sender, reward);
 
         emit Claimed(msg.sender, reward);
@@ -134,30 +128,9 @@ contract Gauge is Context, ReentrancyGuardTransient {
         return _remaining * totalRewardRate;
     }
 
-    // function setTotalCollateral(uint256 _totalCollateral) external {
-    //     totalCollateral = _totalCollateral;
-    // }
-
     function lastTimeRewardApplicable() public view returns (uint256) {
         return Math.min(block.timestamp, periodFinish);
     }
-
-    // function collateralRewardPerToken() public view returns (uint256) {
-    //     if (totalCollateral == 0) {
-    //         return collateralRewardPerTokenStored;
-    //     }
-
-    //     return
-    //         collateralRewardPerTokenStored +
-    //         ((lastTimeRewardApplicable() - lastUpdateTime) *
-    //             collateralRewardRate *
-    //             PRECISION) /
-    //         totalCollateral;
-    // }
-
-    // function updateCollateralRewardPerTokenStored() external {
-    //     collateralRewardPerTokenStored = collateralRewardPerToken();
-    // }
 
     function notifyRewardAmount(uint256 _amount) external nonReentrant {
         address sender = _msgSender();
@@ -169,8 +142,9 @@ contract Gauge is Context, ReentrancyGuardTransient {
 
     function notifyRewardWithoutClaim(uint256 _amount) external nonReentrant {
         address sender = _msgSender();
-        if (sender != IGaugeFactory(gaugeFactory).notifyAdmin())
+        if (sender != IGaugeFactory(gaugeFactory).notifyAdmin()) {
             revert NotAuthorized();
+        }
         if (_amount == 0) revert ZeroAmount();
         _notifyRewardAmount(sender, _amount);
     }
@@ -178,18 +152,13 @@ contract Gauge is Context, ReentrancyGuardTransient {
     function _notifyRewardAmount(address sender, uint256 _amount) internal {
         // rewardPerTokenStored = rewardPerToken();
         uint256 timestamp = block.timestamp;
-        uint256 timeUntilNext = TownsquareTimeLibrary.epochNext(timestamp) -
-            timestamp;
+        uint256 timeUntilNext = TownsquareTimeLibrary.epochNext(timestamp) - timestamp;
 
         uint256 collateralAmount = (_amount * collateralBps) / 10000;
         uint256 borrowAmount = (_amount * borrowBps) / 10000;
 
         if (timestamp >= periodFinish) {
-            IERC20(rewardToken).safeTransferFrom(
-                sender,
-                address(this),
-                _amount
-            );
+            IERC20(rewardToken).safeTransferFrom(sender, address(this), _amount);
             //rewardRate = _amount / timeUntilNext;
             collateralRewardRate = collateralAmount / timeUntilNext;
             borrowRewardRate = borrowAmount / timeUntilNext;
@@ -198,24 +167,14 @@ contract Gauge is Context, ReentrancyGuardTransient {
             //uint256 _leftover = _remaining * rewardRate;
             uint256 _collateralLeftover = _remaining * collateralRewardRate;
             uint256 _borrowLeftover = _remaining * borrowRewardRate;
-            IERC20(rewardToken).safeTransferFrom(
-                sender,
-                address(this),
-                _amount
-            );
+            IERC20(rewardToken).safeTransferFrom(sender, address(this), _amount);
             //rewardRate = (_amount + _leftover) / timeUntilNext;
-            collateralRewardRate =
-                (collateralAmount + _collateralLeftover) /
-                timeUntilNext;
+            collateralRewardRate = (collateralAmount + _collateralLeftover) / timeUntilNext;
             borrowRewardRate = (borrowAmount + _borrowLeftover) / timeUntilNext;
         }
-        borrowRewardRateByEpoch[
-            TownsquareTimeLibrary.epochStart(timestamp)
-        ] = borrowRewardRate;
+        borrowRewardRateByEpoch[TownsquareTimeLibrary.epochStart(timestamp)] = borrowRewardRate;
 
-        collateralRewardRateByEpoch[
-            TownsquareTimeLibrary.epochStart(timestamp)
-        ] = collateralRewardRate;
+        collateralRewardRateByEpoch[TownsquareTimeLibrary.epochStart(timestamp)] = collateralRewardRate;
 
         totalRewardRate = collateralRewardRate + borrowRewardRate;
 
@@ -226,8 +185,9 @@ contract Gauge is Context, ReentrancyGuardTransient {
         // very high values of rewardRate in the earned and rewardsPerToken functions;
         // Reward + leftover must be less than 2^256 / 10^18 to avoid overflow.
         uint256 balance = IERC20(rewardToken).balanceOf(address(this));
-        if (totalRewardRate > balance / timeUntilNext)
+        if (totalRewardRate > balance / timeUntilNext) {
             revert RewardRateTooHigh();
+        }
 
         lastUpdateTime = timestamp;
         periodFinish = timestamp + timeUntilNext;

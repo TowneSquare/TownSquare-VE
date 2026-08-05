@@ -5,9 +5,7 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {ITokenMinter} from "./interfaces/ITokenMinter.sol";
 import {ITown} from "./interfaces/ITown.sol";
 import {Town} from "./Town.sol";
-import {
-    SafeERC20
-} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 
 /// @title TokenMinter
 /// @author TownSq, @pelumi527
@@ -55,12 +53,8 @@ contract TokenMinter is ITokenMinter {
     ) {
         if (_team == address(0) || admin == address(0)) revert ZeroAddress();
 
-        uint256 totalPercent = _investorPercent +
-            _teamPercent +
-            _foundationPercent +
-            _communityPercent +
-            _ecosystemPercent +
-            _liquidityPercent;
+        uint256 totalPercent = _investorPercent + _teamPercent + _foundationPercent + _communityPercent
+            + _ecosystemPercent + _liquidityPercent;
         if (totalPercent != MAX_BPS) revert InvalidTotalPercent();
 
         town = new Town(initialSupply, admin);
@@ -99,11 +93,7 @@ contract TokenMinter is ITokenMinter {
     // ─── Distribution ─────────────────────────────────────────────────────────
 
     /// @inheritdoc ITokenMinter
-    function distribute(
-        Distribution _distribution,
-        uint256 _amount,
-        address _to
-    ) external onlyTeam {
+    function distribute(Distribution _distribution, uint256 _amount, address _to) external onlyTeam {
         if (_amount == 0) revert ZeroAmount();
         if (_to == address(0)) revert ZeroAddress();
 

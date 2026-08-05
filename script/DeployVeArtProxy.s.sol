@@ -31,7 +31,6 @@ contract DeployVeArtProxy is Script {
     }
 }
 
-
 // PRIVATE_KEY=0x... forge script script/DeployVeArtProxy.s.sol \
 //   --rpc-url <your_rpc> \
 //   --broadcast

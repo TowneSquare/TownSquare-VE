@@ -20,23 +20,14 @@ abstract contract VotingReward is Reward {
     }
 
     /// @inheritdoc Reward
-    function getReward(
-        uint256 tokenId,
-        address[] memory tokens
-    ) external override nonReentrant {
+    function getReward(uint256 tokenId, address[] memory tokens) external override nonReentrant {
         address sender = _msgSender();
-        if (
-            !IVotingEscrow(ve).isApprovedOrOwner(sender, tokenId) &&
-            sender != voter
-        ) revert NotAuthorized();
+        if (!IVotingEscrow(ve).isApprovedOrOwner(sender, tokenId) && sender != voter) revert NotAuthorized();
 
         address _owner = IVotingEscrow(ve).ownerOf(tokenId);
         _getReward(_owner, tokenId, tokens);
     }
 
     /// @inheritdoc Reward
-    function notifyRewardAmount(
-        address token,
-        uint256 amount
-    ) external virtual override {}
+    function notifyRewardAmount(address token, uint256 amount) external virtual override {}
 }

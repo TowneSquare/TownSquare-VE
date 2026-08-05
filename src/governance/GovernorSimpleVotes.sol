@@ -40,7 +40,12 @@ abstract contract GovernorSimpleVotes is GovernorSimple {
     /**
      * Read the voting weight from the token's built in snapshot mechanism (see {Governor-_getVotes}).
      */
-    function _getVotes(address _account, uint256 _tokenId, uint256 _timepoint, bytes memory /*_params*/ )
+    function _getVotes(
+        address _account,
+        uint256 _tokenId,
+        uint256 _timepoint,
+        bytes memory /*_params*/
+    )
         internal
         view
         virtual

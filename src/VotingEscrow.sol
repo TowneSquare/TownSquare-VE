@@ -1,28 +1,18 @@
 // SPDX-License-Identifier: BUSL-1.1
 pragma solidity ^0.8.24;
 
-import {
-    IERC721Receiver
-} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
+import {IERC721Receiver} from "@openzeppelin/contracts/token/ERC721/IERC721Receiver.sol";
 import {IVeArtProxy} from "./interfaces/IVeArtProxy.sol";
 import {IVotingEscrow} from "./interfaces/IVotingEscrow.sol";
 import {IVoter} from "./interfaces/IVoter.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {
-    SafeERC20
-} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {IERC6372} from "@openzeppelin/contracts/interfaces/IERC6372.sol";
 import {IReward} from "./interfaces/IReward.sol";
 import {IFactoryRegistry} from "./interfaces/factories/IFactoryRegistry.sol";
-import {
-    IManagedRewardsFactory
-} from "./interfaces/factories/IManagedRewardsFactory.sol";
-import {
-    ERC2771Context
-} from "@openzeppelin/contracts/metatx/ERC2771Context.sol";
-import {
-    ReentrancyGuardTransient
-} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+import {IManagedRewardsFactory} from "./interfaces/factories/IManagedRewardsFactory.sol";
+import {ERC2771Context} from "@openzeppelin/contracts/metatx/ERC2771Context.sol";
+import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {DelegationLogicLibrary} from "./libraries/DelegationLogicLibrary.sol";
 import {BalanceLogicLibrary} from "./libraries/BalanceLogicLibrary.sol";
 import {SafeCastLibrary} from "./libraries/SafeCastLibrary.sol";
@@ -34,11 +24,7 @@ import {SafeCastLibrary} from "./libraries/SafeCastLibrary.sol";
 /// @author Modified from Curve (https://github.com/curvefi/curve-dao-contracts/blob/master/contracts/VotingEscrow.vy)
 /// @author townsquare, Solidly, @Pelumi527
 /// @dev Vote weight decays linearly over time. Lock time cannot be more than `MAXTIME` (4 years).
-contract VotingEscrow is
-    IVotingEscrow,
-    ERC2771Context,
-    ReentrancyGuardTransient
-{
+contract VotingEscrow is IVotingEscrow, ERC2771Context, ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
     using SafeCastLibrary for uint256;
     using SafeCastLibrary for int128;
@@ -89,11 +75,7 @@ contract VotingEscrow is
     /// @param _forwarder address of trusted forwarder
     /// @param _token `TOWN` token address
     /// @param _factoryRegistry Factory Registry address
-    constructor(
-        address _forwarder,
-        address _token,
-        address _factoryRegistry
-    ) ERC2771Context(_forwarder) {
+    constructor(address _forwarder, address _token, address _factoryRegistry) ERC2771Context(_forwarder) {
         forwarder = _forwarder;
         token = _token;
         factoryRegistry = _factoryRegistry;
@@ -138,53 +120,35 @@ contract VotingEscrow is
     //////////////////////////////////////////////////////////////*/
 
     /// @inheritdoc IVotingEscrow
-    function createManagedLockFor(
-        address _to
-    ) external nonReentrant returns (uint256 _mTokenId) {
+    function createManagedLockFor(address _to) external nonReentrant returns (uint256 _mTokenId) {
         address sender = _msgSender();
-        if (sender != allowedManager && sender != IVoter(voter).governor())
+        if (sender != allowedManager && sender != IVoter(voter).governor()) {
             revert NotGovernorOrManager();
+        }
 
         _mTokenId = ++tokenId;
         _mint(_to, _mTokenId);
-        _depositFor(
-            _mTokenId,
-            0,
-            0,
-            LockedBalance(0, 0, true),
-            DepositType.CREATE_LOCK_TYPE
-        );
+        _depositFor(_mTokenId, 0, 0, LockedBalance(0, 0, true), DepositType.CREATE_LOCK_TYPE);
 
         escrowType[_mTokenId] = EscrowType.MANAGED;
 
-        (
-            address _lockedManagedReward,
-            address _freeManagedReward
-        ) = IManagedRewardsFactory(
+        (address _lockedManagedReward, address _freeManagedReward) = IManagedRewardsFactory(
                 IFactoryRegistry(factoryRegistry).managedRewardsFactory()
             ).createRewards(forwarder, voter);
         managedToLocked[_mTokenId] = _lockedManagedReward;
         managedToFree[_mTokenId] = _freeManagedReward;
 
-        emit CreateManaged(
-            _to,
-            _mTokenId,
-            sender,
-            _lockedManagedReward,
-            _freeManagedReward
-        );
+        emit CreateManaged(_to, _mTokenId, sender, _lockedManagedReward, _freeManagedReward);
     }
 
     /// @inheritdoc IVotingEscrow
-    function depositManaged(
-        uint256 _tokenId,
-        uint256 _mTokenId
-    ) external nonReentrant {
+    function depositManaged(uint256 _tokenId, uint256 _mTokenId) external nonReentrant {
         if (_msgSender() != voter) revert NotVoter();
         if (escrowType[_mTokenId] != EscrowType.MANAGED) revert NotManagedNFT();
         if (escrowType[_tokenId] != EscrowType.NORMAL) revert NotNormalNFT();
-        if (_balanceOfNFTAt(_tokenId, block.timestamp) == 0)
+        if (_balanceOfNFTAt(_tokenId, block.timestamp) == 0) {
             revert ZeroBalance();
+        }
 
         // adjust user nft
         int128 _amount = _locked[_tokenId].amount;
@@ -213,13 +177,7 @@ contract VotingEscrow is
         address _freeManagedReward = managedToFree[_mTokenId];
         IReward(_freeManagedReward)._deposit(_weight, _tokenId);
 
-        emit DepositManaged(
-            _ownerOf(_tokenId),
-            _tokenId,
-            _mTokenId,
-            _weight,
-            block.timestamp
-        );
+        emit DepositManaged(_ownerOf(_tokenId), _tokenId, _mTokenId, _weight, block.timestamp);
         emit MetadataUpdate(_tokenId);
     }
 
@@ -234,10 +192,7 @@ contract VotingEscrow is
         address _lockedManagedReward = managedToLocked[_mTokenId];
         address _freeManagedReward = managedToFree[_mTokenId];
         uint256 _weight = weights[_tokenId][_mTokenId];
-        uint256 _reward = IReward(_lockedManagedReward).earned(
-            address(token),
-            _tokenId
-        );
+        uint256 _reward = IReward(_lockedManagedReward).earned(address(token), _tokenId);
         uint256 _total = _weight + _reward;
         uint256 _unlockTime = ((block.timestamp + MAXTIME) / WEEK) * WEEK;
 
@@ -247,25 +202,17 @@ contract VotingEscrow is
         IReward(_lockedManagedReward).getReward(_tokenId, rewards);
 
         // adjust user nft
-        LockedBalance memory newLockedNormal = LockedBalance(
-            _total.toInt128(),
-            _unlockTime,
-            false
-        );
+        LockedBalance memory newLockedNormal = LockedBalance(_total.toInt128(), _unlockTime, false);
         _checkpoint(_tokenId, _locked[_tokenId], newLockedNormal);
         _locked[_tokenId] = newLockedNormal;
 
         // adjust managed nft
         LockedBalance memory newLockedManaged = _locked[_mTokenId];
         // do not expect _total > locked.amount / permanentLockBalance but just in case
-        newLockedManaged.amount -= (
-            _total.toInt128() < newLockedManaged.amount
-                ? _total.toInt128()
-                : newLockedManaged.amount
-        );
-        permanentLockBalance -= (
-            _total < permanentLockBalance ? _total : permanentLockBalance
-        );
+        newLockedManaged.amount -= (_total.toInt128() < newLockedManaged.amount
+                    ? _total.toInt128()
+                    : newLockedManaged.amount);
+        permanentLockBalance -= (_total < permanentLockBalance ? _total : permanentLockBalance);
         _checkpointDelegatee(_delegates[_mTokenId], _total, false);
         _checkpoint(_mTokenId, _locked[_mTokenId], newLockedManaged);
         _locked[_mTokenId] = newLockedManaged;
@@ -277,13 +224,7 @@ contract VotingEscrow is
         delete weights[_tokenId][_mTokenId];
         delete escrowType[_tokenId];
 
-        emit WithdrawManaged(
-            _ownerOf(_tokenId),
-            _tokenId,
-            _mTokenId,
-            _total,
-            block.timestamp
-        );
+        emit WithdrawManaged(_ownerOf(_tokenId), _tokenId, _mTokenId, _total, block.timestamp);
         emit MetadataUpdate(_tokenId);
     }
 
@@ -298,10 +239,7 @@ contract VotingEscrow is
 
     /// @inheritdoc IVotingEscrow
     function setManagedState(uint256 _mTokenId, bool _state) external {
-        if (
-            _msgSender() != IVoter(voter).emergencyCouncil() &&
-            _msgSender() != IVoter(voter).governor()
-        ) {
+        if (_msgSender() != IVoter(voter).emergencyCouncil() && _msgSender() != IVoter(voter).governor()) {
             revert NotEmergencyCouncilOrGovernor();
         }
         if (escrowType[_mTokenId] != EscrowType.MANAGED) revert NotManagedNFT();
@@ -378,25 +316,16 @@ contract VotingEscrow is
     }
 
     /// @inheritdoc IVotingEscrow
-    function isApprovedForAll(
-        address _owner,
-        address _operator
-    ) external view returns (bool) {
+    function isApprovedForAll(address _owner, address _operator) external view returns (bool) {
         return (ownerToOperators[_owner])[_operator];
     }
 
     /// @inheritdoc IVotingEscrow
-    function isApprovedOrOwner(
-        address _spender,
-        uint256 _tokenId
-    ) external view returns (bool) {
+    function isApprovedOrOwner(address _spender, uint256 _tokenId) external view returns (bool) {
         return _isApprovedOrOwner(_spender, _tokenId);
     }
 
-    function _isApprovedOrOwner(
-        address _spender,
-        uint256 _tokenId
-    ) internal view returns (bool) {
+    function _isApprovedOrOwner(address _spender, uint256 _tokenId) internal view returns (bool) {
         address owner = _ownerOf(_tokenId);
         bool spenderIsOwner = owner == _spender;
         bool spenderIsApproved = _spender == idToApprovals[_tokenId];
@@ -419,8 +348,9 @@ contract VotingEscrow is
         // Check requirements
         bool senderIsOwner = (_ownerOf(_tokenId) == sender);
         bool senderIsApprovedForAll = (ownerToOperators[owner])[sender];
-        if (!senderIsOwner && !senderIsApprovedForAll)
+        if (!senderIsOwner && !senderIsApprovedForAll) {
             revert NotApprovedOrOwner();
+        }
         // Set the approval
         idToApprovals[_tokenId] = _approved;
         emit Approval(owner, _approved, _tokenId);
@@ -437,14 +367,10 @@ contract VotingEscrow is
 
     /* TRANSFER FUNCTIONS */
 
-    function _transferFrom(
-        address _from,
-        address _to,
-        uint256 _tokenId,
-        address _sender
-    ) internal {
-        if (escrowType[_tokenId] == EscrowType.LOCKED)
+    function _transferFrom(address _from, address _to, uint256 _tokenId, address _sender) internal {
+        if (escrowType[_tokenId] == EscrowType.LOCKED) {
             revert NotManagedOrNormalNFT();
+        }
         // Check requirements
         if (!_isApprovedOrOwner(_sender, _tokenId)) revert NotApprovedOrOwner();
         // Clear approval. Throws if `_from` is not the current owner
@@ -463,20 +389,12 @@ contract VotingEscrow is
     }
 
     /// @inheritdoc IVotingEscrow
-    function transferFrom(
-        address _from,
-        address _to,
-        uint256 _tokenId
-    ) external {
+    function transferFrom(address _from, address _to, uint256 _tokenId) external {
         _transferFrom(_from, _to, _tokenId, _msgSender());
     }
 
     /// @inheritdoc IVotingEscrow
-    function safeTransferFrom(
-        address _from,
-        address _to,
-        uint256 _tokenId
-    ) external {
+    function safeTransferFrom(address _from, address _to, uint256 _tokenId) external {
         safeTransferFrom(_from, _to, _tokenId, "");
     }
 
@@ -492,28 +410,14 @@ contract VotingEscrow is
     }
 
     /// @inheritdoc IVotingEscrow
-    function safeTransferFrom(
-        address _from,
-        address _to,
-        uint256 _tokenId,
-        bytes memory _data
-    ) public {
+    function safeTransferFrom(address _from, address _to, uint256 _tokenId, bytes memory _data) public {
         address sender = _msgSender();
         _transferFrom(_from, _to, _tokenId, sender);
 
         if (_isContract(_to)) {
             // Throws if transfer destination is a contract which does not implement 'onERC721Received'
-            try
-                IERC721Receiver(_to).onERC721Received(
-                    sender,
-                    _from,
-                    _tokenId,
-                    _data
-                )
-            returns (bytes4 response) {
-                if (
-                    response != IERC721Receiver(_to).onERC721Received.selector
-                ) {
+            try IERC721Receiver(_to).onERC721Received(sender, _from, _tokenId, _data) returns (bytes4 response) {
+                if (response != IERC721Receiver(_to).onERC721Received.selector) {
                     revert ERC721ReceiverRejectedTokens();
                 }
             } catch (bytes memory reason) {
@@ -533,9 +437,7 @@ contract VotingEscrow is
     //////////////////////////////////////////////////////////////*/
 
     /// @inheritdoc IVotingEscrow
-    function supportsInterface(
-        bytes4 _interfaceID
-    ) external view returns (bool) {
+    function supportsInterface(bytes4 _interfaceID) external view returns (bool) {
         return supportedInterfaces[_interfaceID];
     }
 
@@ -592,10 +494,7 @@ contract VotingEscrow is
     /// @dev Remove a NFT from an index mapping to a given address
     /// @param _from address of the sender
     /// @param _tokenId uint ID Of the token to be removed
-    function _removeTokenFromOwnerList(
-        address _from,
-        uint256 _tokenId
-    ) internal {
+    function _removeTokenFromOwnerList(address _from, uint256 _tokenId) internal {
         // Delete
         uint256 currentCount = ownerToNFTokenCount[_from] - 1;
         uint256 currentIndex = tokenToOwnerIndex[_tokenId];
@@ -674,24 +573,17 @@ contract VotingEscrow is
     uint256 public permanentLockBalance;
 
     /// @inheritdoc IVotingEscrow
-    function locked(
-        uint256 _tokenId
-    ) external view returns (LockedBalance memory) {
+    function locked(uint256 _tokenId) external view returns (LockedBalance memory) {
         return _locked[_tokenId];
     }
 
     /// @inheritdoc IVotingEscrow
-    function userPointHistory(
-        uint256 _tokenId,
-        uint256 _loc
-    ) external view returns (UserPoint memory) {
+    function userPointHistory(uint256 _tokenId, uint256 _loc) external view returns (UserPoint memory) {
         return _userPointHistory[_tokenId][_loc];
     }
 
     /// @inheritdoc IVotingEscrow
-    function pointHistory(
-        uint256 _loc
-    ) external view returns (GlobalPoint memory) {
+    function pointHistory(uint256 _loc) external view returns (GlobalPoint memory) {
         return _pointHistory[_loc];
     }
 
@@ -703,11 +595,7 @@ contract VotingEscrow is
     /// @param _tokenId NFT token ID. No user checkpoint if 0
     /// @param _oldLocked Pevious locked amount / end lock time for the user
     /// @param _newLocked New locked amount / end lock time for the user
-    function _checkpoint(
-        uint256 _tokenId,
-        LockedBalance memory _oldLocked,
-        LockedBalance memory _newLocked
-    ) internal {
+    function _checkpoint(uint256 _tokenId, LockedBalance memory _oldLocked, LockedBalance memory _newLocked) internal {
         UserPoint memory uOld;
         UserPoint memory uNew;
         int128 oldDslope = 0;
@@ -715,22 +603,16 @@ contract VotingEscrow is
         uint256 _epoch = epoch;
 
         if (_tokenId != 0) {
-            uNew.permanent = _newLocked.isPermanent
-                ? _newLocked.amount.toUint256()
-                : 0;
+            uNew.permanent = _newLocked.isPermanent ? _newLocked.amount.toUint256() : 0;
             // Calculate slopes and biases
             // Kept at zero when they have to
             if (_oldLocked.end > block.timestamp && _oldLocked.amount > 0) {
                 uOld.slope = _oldLocked.amount / iMAXTIME;
-                uOld.bias =
-                    uOld.slope *
-                    (_oldLocked.end - block.timestamp).toInt128();
+                uOld.bias = uOld.slope * (_oldLocked.end - block.timestamp).toInt128();
             }
             if (_newLocked.end > block.timestamp && _newLocked.amount > 0) {
                 uNew.slope = _newLocked.amount / iMAXTIME;
-                uNew.bias =
-                    uNew.slope *
-                    (_newLocked.end - block.timestamp).toInt128();
+                uNew.bias = uNew.slope * (_newLocked.end - block.timestamp).toInt128();
             }
 
             // Read values of scheduled changes in the slope
@@ -746,12 +628,7 @@ contract VotingEscrow is
             }
         }
 
-        GlobalPoint memory lastPoint = GlobalPoint({
-            bias: 0,
-            slope: 0,
-            ts: block.timestamp,
-            permanentLockBalance: 0
-        });
+        GlobalPoint memory lastPoint = GlobalPoint({bias: 0, slope: 0, ts: block.timestamp, permanentLockBalance: 0});
         if (_epoch > 0) {
             lastPoint = _pointHistory[_epoch];
         }
@@ -772,9 +649,7 @@ contract VotingEscrow is
                 } else {
                     d_slope = slopeChanges[t_i];
                 }
-                lastPoint.bias -=
-                    lastPoint.slope *
-                    (t_i - lastCheckpoint).toInt128();
+                lastPoint.bias -= lastPoint.slope * (t_i - lastCheckpoint).toInt128();
                 lastPoint.slope += d_slope;
                 if (lastPoint.bias < 0) {
                     // This can happen
@@ -851,10 +726,7 @@ contract VotingEscrow is
             // Exclude epoch 0
             uNew.ts = block.timestamp;
             uint256 userEpoch = userPointEpoch[_tokenId];
-            if (
-                userEpoch != 0 &&
-                _userPointHistory[_tokenId][userEpoch].ts == block.timestamp
-            ) {
+            if (userEpoch != 0 && _userPointHistory[_tokenId][userEpoch].ts == block.timestamp) {
                 _userPointHistory[_tokenId][userEpoch] = uNew;
             } else {
                 userPointEpoch[_tokenId] = ++userEpoch;
@@ -881,11 +753,8 @@ contract VotingEscrow is
 
         // Set newLocked to _oldLocked without mangling memory
         LockedBalance memory newLocked;
-        (newLocked.amount, newLocked.end, newLocked.isPermanent) = (
-            _oldLocked.amount,
-            _oldLocked.end,
-            _oldLocked.isPermanent
-        );
+        (newLocked.amount, newLocked.end, newLocked.isPermanent) =
+        (_oldLocked.amount, _oldLocked.end, _oldLocked.isPermanent);
 
         // Adding to existing lock, or if a lock is expired - creating a new one
         newLocked.amount += _value.toInt128();
@@ -906,14 +775,7 @@ contract VotingEscrow is
             IERC20(token).safeTransferFrom(from, address(this), _value);
         }
 
-        emit Deposit(
-            from,
-            _tokenId,
-            _depositType,
-            _value,
-            newLocked.end,
-            block.timestamp
-        );
+        emit Deposit(from, _tokenId, _depositType, _value, newLocked.end, block.timestamp);
         emit Supply(supplyBefore, supplyBefore + _value);
     }
 
@@ -923,14 +785,8 @@ contract VotingEscrow is
     }
 
     /// @inheritdoc IVotingEscrow
-    function depositFor(
-        uint256 _tokenId,
-        uint256 _value
-    ) external nonReentrant {
-        if (
-            escrowType[_tokenId] == EscrowType.MANAGED &&
-            _msgSender() != distributor
-        ) revert NotDistributor();
+    function depositFor(uint256 _tokenId, uint256 _value) external nonReentrant {
+        if (escrowType[_tokenId] == EscrowType.MANAGED && _msgSender() != distributor) revert NotDistributor();
         _increaseAmountFor(_tokenId, _value, DepositType.DEPOSIT_FOR_TYPE);
     }
 
@@ -938,44 +794,28 @@ contract VotingEscrow is
     /// @param _value Amount to deposit
     /// @param _lockDuration Number of seconds to lock tokens for (rounded down to nearest week)
     /// @param _to Address to deposit
-    function _createLock(
-        uint256 _value,
-        uint256 _lockDuration,
-        address _to
-    ) internal returns (uint256) {
+    function _createLock(uint256 _value, uint256 _lockDuration, address _to) internal returns (uint256) {
         uint256 unlockTime = ((block.timestamp + _lockDuration) / WEEK) * WEEK; // Locktime is rounded down to weeks
 
         if (_value == 0) revert ZeroAmount();
         if (unlockTime <= block.timestamp) revert LockDurationNotInFuture();
-        if (unlockTime > block.timestamp + MAXTIME)
+        if (unlockTime > block.timestamp + MAXTIME) {
             revert LockDurationTooLong();
+        }
 
         uint256 _tokenId = ++tokenId;
         _mint(_to, _tokenId);
 
-        _depositFor(
-            _tokenId,
-            _value,
-            unlockTime,
-            _locked[_tokenId],
-            DepositType.CREATE_LOCK_TYPE
-        );
+        _depositFor(_tokenId, _value, unlockTime, _locked[_tokenId], DepositType.CREATE_LOCK_TYPE);
         return _tokenId;
     }
 
     /// @inheritdoc IVotingEscrow
-    function createLock(
-        uint256 _value,
-        uint256 _lockDuration
-    ) external nonReentrant returns (uint256) {
+    function createLock(uint256 _value, uint256 _lockDuration) external nonReentrant returns (uint256) {
         return _createLock(_value, _lockDuration, _msgSender());
     }
 
-    function _increaseAmountFor(
-        uint256 _tokenId,
-        uint256 _value,
-        DepositType _depositType
-    ) internal {
+    function _increaseAmountFor(uint256 _tokenId, uint256 _value, DepositType _depositType) internal {
         EscrowType _escrowType = escrowType[_tokenId];
         if (_escrowType == EscrowType.LOCKED) revert NotManagedOrNormalNFT();
 
@@ -983,8 +823,9 @@ contract VotingEscrow is
 
         if (_value == 0) revert ZeroAmount();
         if (oldLocked.amount <= 0) revert NoLockFound();
-        if (oldLocked.end <= block.timestamp && !oldLocked.isPermanent)
+        if (oldLocked.end <= block.timestamp && !oldLocked.isPermanent) {
             revert LockExpired();
+        }
 
         if (oldLocked.isPermanent) permanentLockBalance += _value;
         _checkpointDelegatee(_delegates[_tokenId], _value, true);
@@ -1002,22 +843,18 @@ contract VotingEscrow is
     }
 
     /// @inheritdoc IVotingEscrow
-    function increaseAmount(
-        uint256 _tokenId,
-        uint256 _value
-    ) external nonReentrant {
-        if (!_isApprovedOrOwner(_msgSender(), _tokenId))
+    function increaseAmount(uint256 _tokenId, uint256 _value) external nonReentrant {
+        if (!_isApprovedOrOwner(_msgSender(), _tokenId)) {
             revert NotApprovedOrOwner();
+        }
         _increaseAmountFor(_tokenId, _value, DepositType.INCREASE_LOCK_AMOUNT);
     }
 
     /// @inheritdoc IVotingEscrow
-    function increaseUnlockTime(
-        uint256 _tokenId,
-        uint256 _lockDuration
-    ) external nonReentrant {
-        if (!_isApprovedOrOwner(_msgSender(), _tokenId))
+    function increaseUnlockTime(uint256 _tokenId, uint256 _lockDuration) external nonReentrant {
+        if (!_isApprovedOrOwner(_msgSender(), _tokenId)) {
             revert NotApprovedOrOwner();
+        }
         if (escrowType[_tokenId] != EscrowType.NORMAL) revert NotNormalNFT();
 
         LockedBalance memory oldLocked = _locked[_tokenId];
@@ -1027,16 +864,11 @@ contract VotingEscrow is
         if (oldLocked.end <= block.timestamp) revert LockExpired();
         if (oldLocked.amount <= 0) revert NoLockFound();
         if (unlockTime <= oldLocked.end) revert LockDurationNotInFuture();
-        if (unlockTime > block.timestamp + MAXTIME)
+        if (unlockTime > block.timestamp + MAXTIME) {
             revert LockDurationTooLong();
+        }
 
-        _depositFor(
-            _tokenId,
-            0,
-            unlockTime,
-            oldLocked,
-            DepositType.INCREASE_UNLOCK_TIME
-        );
+        _depositFor(_tokenId, 0, unlockTime, oldLocked, DepositType.INCREASE_UNLOCK_TIME);
 
         emit MetadataUpdate(_tokenId);
     }
@@ -1080,14 +912,13 @@ contract VotingEscrow is
         if (!_isApprovedOrOwner(sender, _from)) revert NotApprovedOrOwner();
         if (!_isApprovedOrOwner(sender, _to)) revert NotApprovedOrOwner();
         LockedBalance memory oldLockedTo = _locked[_to];
-        if (oldLockedTo.end <= block.timestamp && !oldLockedTo.isPermanent)
+        if (oldLockedTo.end <= block.timestamp && !oldLockedTo.isPermanent) {
             revert LockExpired();
+        }
 
         LockedBalance memory oldLockedFrom = _locked[_from];
         if (oldLockedFrom.isPermanent) revert PermanentLock();
-        uint256 end = oldLockedFrom.end >= oldLockedTo.end
-            ? oldLockedFrom.end
-            : oldLockedTo.end;
+        uint256 end = oldLockedFrom.end >= oldLockedTo.end ? oldLockedFrom.end : oldLockedTo.end;
 
         _burn(_from);
         _locked[_from] = LockedBalance(0, 0, false);
@@ -1101,11 +932,7 @@ contract VotingEscrow is
         } else {
             newLockedTo.end = end;
         }
-        _checkpointDelegatee(
-            _delegates[_to],
-            oldLockedFrom.amount.toUint256(),
-            true
-        );
+        _checkpointDelegatee(_delegates[_to], oldLockedFrom.amount.toUint256(), true);
         _checkpoint(_to, oldLockedTo, newLockedTo);
         _locked[_to] = newLockedTo;
 
@@ -1123,10 +950,11 @@ contract VotingEscrow is
     }
 
     /// @inheritdoc IVotingEscrow
-    function split(
-        uint256 _from,
-        uint256 _amount
-    ) external nonReentrant returns (uint256 _tokenId1, uint256 _tokenId2) {
+    function split(uint256 _from, uint256 _amount)
+        external
+        nonReentrant
+        returns (uint256 _tokenId1, uint256 _tokenId2)
+    {
         address sender = _msgSender();
         address owner = _ownerOf(_from);
         if (owner == address(0)) revert SplitNoOwner();
@@ -1135,8 +963,9 @@ contract VotingEscrow is
         if (voted[_from]) revert AlreadyVoted();
         if (!_isApprovedOrOwner(sender, _from)) revert NotApprovedOrOwner();
         LockedBalance memory newLocked = _locked[_from];
-        if (newLocked.end <= block.timestamp && !newLocked.isPermanent)
+        if (newLocked.end <= block.timestamp && !newLocked.isPermanent) {
             revert LockExpired();
+        }
         int128 _splitAmount = _amount.toInt128();
         if (_splitAmount == 0) revert ZeroAmount();
         if (newLocked.amount <= _splitAmount) revert AmountTooBig();
@@ -1166,10 +995,7 @@ contract VotingEscrow is
         );
     }
 
-    function _createSplitNFT(
-        address _to,
-        LockedBalance memory _newLocked
-    ) private returns (uint256 _tokenId) {
+    function _createSplitNFT(address _to, LockedBalance memory _newLocked) private returns (uint256 _tokenId) {
         _tokenId = ++tokenId;
         _locked[_tokenId] = _newLocked;
         _checkpoint(_tokenId, LockedBalance(0, 0, false), _newLocked);
@@ -1239,27 +1065,12 @@ contract VotingEscrow is
                            GAUGE VOTING STORAGE
     //////////////////////////////////////////////////////////////*/
 
-    function _balanceOfNFTAt(
-        uint256 _tokenId,
-        uint256 _t
-    ) internal view returns (uint256) {
-        return
-            BalanceLogicLibrary.balanceOfNFTAt(
-                userPointEpoch,
-                _userPointHistory,
-                _tokenId,
-                _t
-            );
+    function _balanceOfNFTAt(uint256 _tokenId, uint256 _t) internal view returns (uint256) {
+        return BalanceLogicLibrary.balanceOfNFTAt(userPointEpoch, _userPointHistory, _tokenId, _t);
     }
 
     function _supplyAt(uint256 _timestamp) internal view returns (uint256) {
-        return
-            BalanceLogicLibrary.supplyAt(
-                slopeChanges,
-                _pointHistory,
-                epoch,
-                _timestamp
-            );
+        return BalanceLogicLibrary.supplyAt(slopeChanges, _pointHistory, epoch, _timestamp);
     }
 
     /// @inheritdoc IVotingEscrow
@@ -1269,10 +1080,7 @@ contract VotingEscrow is
     }
 
     /// @inheritdoc IVotingEscrow
-    function balanceOfNFTAt(
-        uint256 _tokenId,
-        uint256 _t
-    ) external view returns (uint256) {
+    function balanceOfNFTAt(uint256 _tokenId, uint256 _t) external view returns (uint256) {
         return _balanceOfNFTAt(_tokenId, _t);
     }
 
@@ -1294,10 +1102,7 @@ contract VotingEscrow is
     mapping(uint256 => bool) public voted;
 
     /// @inheritdoc IVotingEscrow
-    function setVoterAndDistributor(
-        address _voter,
-        address _distributor
-    ) external {
+    function setVoterAndDistributor(address _voter, address _distributor) external {
         if (_msgSender() != voter) revert NotVoter();
         voter = _voter;
         distributor = _distributor;
@@ -1315,15 +1120,11 @@ contract VotingEscrow is
 
     /// @notice The EIP-712 typehash for the contract's domain
     bytes32 public constant DOMAIN_TYPEHASH =
-        keccak256(
-            "EIP712Domain(string name,uint256 chainId,address verifyingContract)"
-        );
+        keccak256("EIP712Domain(string name,uint256 chainId,address verifyingContract)");
 
     /// @notice The EIP-712 typehash for the delegation struct used by the contract
     bytes32 public constant DELEGATION_TYPEHASH =
-        keccak256(
-            "Delegation(uint256 delegator,uint256 delegatee,uint256 nonce,uint256 expiry)"
-        );
+        keccak256("Delegation(uint256 delegator,uint256 delegatee,uint256 nonce,uint256 expiry)");
 
     /// @notice A record of each accounts delegate
     mapping(uint256 => uint256) private _delegates;
@@ -1343,33 +1144,17 @@ contract VotingEscrow is
     }
 
     /// @inheritdoc IVotingEscrow
-    function checkpoints(
-        uint256 _tokenId,
-        uint48 _index
-    ) external view returns (Checkpoint memory) {
+    function checkpoints(uint256 _tokenId, uint48 _index) external view returns (Checkpoint memory) {
         return _checkpoints[_tokenId][_index];
     }
 
     /// @inheritdoc IVotingEscrow
-    function getPastVotes(
-        address _account,
-        uint256 _tokenId,
-        uint256 _timestamp
-    ) external view returns (uint256) {
-        return
-            DelegationLogicLibrary.getPastVotes(
-                numCheckpoints,
-                _checkpoints,
-                _account,
-                _tokenId,
-                _timestamp
-            );
+    function getPastVotes(address _account, uint256 _tokenId, uint256 _timestamp) external view returns (uint256) {
+        return DelegationLogicLibrary.getPastVotes(numCheckpoints, _checkpoints, _account, _tokenId, _timestamp);
     }
 
     /// @inheritdoc IVotingEscrow
-    function getPastTotalSupply(
-        uint256 _timestamp
-    ) external view returns (uint256) {
+    function getPastTotalSupply(uint256 _timestamp) external view returns (uint256) {
         return _supplyAt(_timestamp);
     }
 
@@ -1377,34 +1162,14 @@ contract VotingEscrow is
                              DAO VOTING LOGIC
     //////////////////////////////////////////////////////////////*/
 
-    function _checkpointDelegator(
-        uint256 _delegator,
-        uint256 _delegatee,
-        address _owner
-    ) internal {
+    function _checkpointDelegator(uint256 _delegator, uint256 _delegatee, address _owner) internal {
         DelegationLogicLibrary.checkpointDelegator(
-            _locked,
-            numCheckpoints,
-            _checkpoints,
-            _delegates,
-            _delegator,
-            _delegatee,
-            _owner
+            _locked, numCheckpoints, _checkpoints, _delegates, _delegator, _delegatee, _owner
         );
     }
 
-    function _checkpointDelegatee(
-        uint256 _delegatee,
-        uint256 balance_,
-        bool _increase
-    ) internal {
-        DelegationLogicLibrary.checkpointDelegatee(
-            numCheckpoints,
-            _checkpoints,
-            _delegatee,
-            balance_,
-            _increase
-        );
+    function _checkpointDelegatee(uint256 _delegatee, uint256 balance_, bool _increase) internal {
+        DelegationLogicLibrary.checkpointDelegatee(numCheckpoints, _checkpoints, _delegatee, balance_, _increase);
     }
 
     /// @notice Record user delegation checkpoints. Used by voting system.
@@ -1412,10 +1177,12 @@ contract VotingEscrow is
     function _delegate(uint256 _delegator, uint256 _delegatee) internal {
         LockedBalance memory delegateLocked = _locked[_delegator];
         if (!delegateLocked.isPermanent) revert NotPermanentLock();
-        if (_delegatee != 0 && _ownerOf(_delegatee) == address(0))
+        if (_delegatee != 0 && _ownerOf(_delegatee) == address(0)) {
             revert NonExistentToken();
-        if (ownershipChange[_delegator] == block.number)
+        }
+        if (ownershipChange[_delegator] == block.number) {
             revert OwnershipChange();
+        }
         if (_delegatee == _delegator) _delegatee = 0;
         uint256 currentDelegate = _delegates[_delegator];
         if (currentDelegate == _delegatee) return;
@@ -1429,8 +1196,9 @@ contract VotingEscrow is
 
     /// @inheritdoc IVotingEscrow
     function delegate(uint256 delegator, uint256 delegatee) external {
-        if (!_isApprovedOrOwner(_msgSender(), delegator))
+        if (!_isApprovedOrOwner(_msgSender(), delegator)) {
             revert NotApprovedOrOwner();
+        }
         return _delegate(delegator, delegatee);
     }
 
@@ -1453,28 +1221,18 @@ contract VotingEscrow is
         // with 0xFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFFEBAAEDCE6AF48A03BBFD25E8CD0364141 - s1 and flip v from 27 to 28 or
         // vice versa. If your library also generates signatures with 0/1 for v instead 27/28, add 27 to v to accept
         // these malleable signatures as well.
-        if (
-            uint256(s) >
-            0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0
-        ) revert InvalidSignatureS();
+        if (uint256(s) > 0x7FFFFFFFFFFFFFFFFFFFFFFFFFFFFFFF5D576E7357A4501DDFE92F46681B20A0) {
+            revert InvalidSignatureS();
+        }
         bytes32 domainSeparator = keccak256(
-            abi.encode(
-                DOMAIN_TYPEHASH,
-                keccak256(bytes(name)),
-                keccak256(bytes(version)),
-                block.chainid,
-                address(this)
-            )
+            abi.encode(DOMAIN_TYPEHASH, keccak256(bytes(name)), keccak256(bytes(version)), block.chainid, address(this))
         );
-        bytes32 structHash = keccak256(
-            abi.encode(DELEGATION_TYPEHASH, delegator, delegatee, nonce, expiry)
-        );
-        bytes32 digest = keccak256(
-            abi.encodePacked("\x19\x01", domainSeparator, structHash)
-        );
+        bytes32 structHash = keccak256(abi.encode(DELEGATION_TYPEHASH, delegator, delegatee, nonce, expiry));
+        bytes32 digest = keccak256(abi.encodePacked("\x19\x01", domainSeparator, structHash));
         address signatory = ecrecover(digest, v, r, s);
-        if (!_isApprovedOrOwner(signatory, delegator))
+        if (!_isApprovedOrOwner(signatory, delegator)) {
             revert NotApprovedOrOwner();
+        }
         if (signatory == address(0)) revert InvalidSignature();
         if (nonce != nonces[signatory]++) revert InvalidNonce();
         if (block.timestamp > expiry) revert SignatureExpired();

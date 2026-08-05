@@ -27,11 +27,7 @@ abstract contract GovernorProposalWindow is GovernorSimple, IGovernorProposalWin
             _checkOwner();
         }
         return super.propose({
-            _tokenId: _tokenId,
-            _targets: _targets,
-            _values: _values,
-            _calldatas: _calldatas,
-            _description: _description
+            _tokenId: _tokenId, _targets: _targets, _values: _values, _calldatas: _calldatas, _description: _description
         });
     }
 

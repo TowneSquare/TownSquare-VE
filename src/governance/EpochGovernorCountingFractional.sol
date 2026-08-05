@@ -182,9 +182,7 @@ abstract contract EpochGovernorCountingFractional is GovernorSimple {
             // check parsed arguments are valid
             if (usedWeight > remainingWeight) {
                 revert GovernorExceedRemainingWeight({
-                    _tokenId: _tokenId,
-                    _usedVotes: usedWeight,
-                    _remainingWeight: remainingWeight
+                    _tokenId: _tokenId, _usedVotes: usedWeight, _remainingWeight: remainingWeight
                 });
             }
         } else {

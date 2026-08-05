@@ -13,9 +13,7 @@ contract MockLoanController is ILoanController {
         pools[poolId] = pool;
     }
 
-    function getUserLoan(
-        bytes32
-    )
+    function getUserLoan(bytes32)
         external
         pure
         returns (
@@ -27,14 +25,7 @@ contract MockLoanController is ILoanController {
             UserLoanBorrow[] memory borrow
         )
     {
-        return (
-            bytes32(0),
-            0,
-            new uint8[](0),
-            new uint8[](0),
-            new UserLoanCollateral[](0),
-            new UserLoanBorrow[](0)
-        );
+        return (bytes32(0), 0, new uint8[](0), new uint8[](0), new UserLoanCollateral[](0), new UserLoanBorrow[](0));
     }
 
     function isPoolAdded(uint8 poolId) external view returns (bool) {

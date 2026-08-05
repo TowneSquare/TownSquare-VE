@@ -98,13 +98,11 @@ abstract contract VetoGovernor is Context, ERC165, EIP712, IVetoGovernor, IERC72
         // In addition to the current interfaceId, also support previous version of the interfaceId that did not
         // include the castVoteWithReasonAndParams() function as standard
         return interfaceId
-            == (
-                type(IVetoGovernor).interfaceId ^ type(IERC6372).interfaceId ^ this.cancel.selector
-                    ^ this.castVoteWithReasonAndParams.selector ^ this.castVoteWithReasonAndParamsBySig.selector
-                    ^ this.getVotesWithParams.selector
-            )
-        // Previous interface for backwards compatibility
-        || interfaceId == (type(IVetoGovernor).interfaceId ^ type(IERC6372).interfaceId ^ this.cancel.selector)
+                == (type(IVetoGovernor).interfaceId ^ type(IERC6372).interfaceId ^ this.cancel.selector
+                        ^ this.castVoteWithReasonAndParams.selector ^ this.castVoteWithReasonAndParamsBySig.selector
+                        ^ this.getVotesWithParams.selector)
+            // Previous interface for backwards compatibility
+            || interfaceId == (type(IVetoGovernor).interfaceId ^ type(IERC6372).interfaceId ^ this.cancel.selector)
             || interfaceId == type(IERC1155Receiver).interfaceId || super.supportsInterface(interfaceId);
     }
 
@@ -351,7 +349,10 @@ abstract contract VetoGovernor is Context, ERC165, EIP712, IVetoGovernor, IERC72
         uint256[] memory values,
         bytes[] memory calldatas,
         bytes32 /*descriptionHash*/
-    ) internal virtual {
+    )
+        internal
+        virtual
+    {
         uint256 _length = targets.length;
         for (uint256 i = 0; i < _length; ++i) {
             (bool success, bytes memory returndata) = targets[i].call{value: values[i]}(calldatas[i]);
@@ -368,7 +369,10 @@ abstract contract VetoGovernor is Context, ERC165, EIP712, IVetoGovernor, IERC72
         uint256[] memory, /* values */
         bytes[] memory calldatas,
         bytes32 /*descriptionHash*/
-    ) internal virtual {
+    )
+        internal
+        virtual
+    {
         if (_executor() != address(this)) {
             uint256 _length = targets.length;
             for (uint256 i = 0; i < _length; ++i) {
@@ -388,7 +392,10 @@ abstract contract VetoGovernor is Context, ERC165, EIP712, IVetoGovernor, IERC72
         uint256[] memory, /* values */
         bytes[] memory, /* calldatas */
         bytes32 /*descriptionHash*/
-    ) internal virtual {
+    )
+        internal
+        virtual
+    {
         if (_executor() != address(this)) {
             if (!_governanceCall.empty()) {
                 _governanceCall.clear();

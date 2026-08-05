@@ -63,18 +63,14 @@ contract RewardsDistributor is IRewardsDistributor {
                 if (sinceLast == 0 && timestamp == t) {
                     tokensPerEpoch[thisEpoch] += toDistribute;
                 } else {
-                    tokensPerEpoch[thisEpoch] +=
-                        (toDistribute * (timestamp - t)) /
-                        sinceLast;
+                    tokensPerEpoch[thisEpoch] += (toDistribute * (timestamp - t)) / sinceLast;
                 }
                 break;
             } else {
                 if (sinceLast == 0 && nextEpoch == t) {
                     tokensPerEpoch[thisEpoch] += toDistribute;
                 } else {
-                    tokensPerEpoch[thisEpoch] +=
-                        (toDistribute * (nextEpoch - t)) /
-                        sinceLast;
+                    tokensPerEpoch[thisEpoch] += (toDistribute * (nextEpoch - t)) / sinceLast;
                 }
             }
             t = nextEpoch;
@@ -89,15 +85,8 @@ contract RewardsDistributor is IRewardsDistributor {
         _checkpointToken();
     }
 
-    function _claim(
-        uint256 _tokenId,
-        uint256 _lastTokenTime
-    ) internal returns (uint256) {
-        (
-            uint256 toDistribute,
-            uint256 epochStart,
-            uint256 epochCursor
-        ) = _claimable(_tokenId, _lastTokenTime);
+    function _claim(uint256 _tokenId, uint256 _lastTokenTime) internal returns (uint256) {
+        (uint256 toDistribute, uint256 epochStart, uint256 epochCursor) = _claimable(_tokenId, _lastTokenTime);
         timeCursorOf[_tokenId] = epochCursor;
         if (toDistribute == 0) return 0;
 
@@ -105,17 +94,10 @@ contract RewardsDistributor is IRewardsDistributor {
         return toDistribute;
     }
 
-    function _claimable(
-        uint256 _tokenId,
-        uint256 _lastTokenTime
-    )
+    function _claimable(uint256 _tokenId, uint256 _lastTokenTime)
         internal
         view
-        returns (
-            uint256 toDistribute,
-            uint256 epochCursorStart,
-            uint256 epochCursor
-        )
+        returns (uint256 toDistribute, uint256 epochCursorStart, uint256 epochCursor)
     {
         uint256 _startTime = startTime;
         epochCursor = timeCursorOf[_tokenId];
@@ -127,29 +109,20 @@ contract RewardsDistributor is IRewardsDistributor {
 
         // case where token exists but has never been claimed
         if (epochCursor == 0) {
-            IVotingEscrow.UserPoint memory userPoint = ve.userPointHistory(
-                _tokenId,
-                1
-            );
-            epochCursor =
-                (userPoint.ts / Constants.EPOCH) *
-                Constants.EPOCH;
+            IVotingEscrow.UserPoint memory userPoint = ve.userPointHistory(_tokenId, 1);
+            epochCursor = (userPoint.ts / Constants.EPOCH) * Constants.EPOCH;
             epochCursorStart = epochCursor;
         }
-        if (epochCursor >= _lastTokenTime)
+        if (epochCursor >= _lastTokenTime) {
             return (0, epochCursorStart, epochCursor);
+        }
         if (epochCursor < _startTime) epochCursor = _startTime;
 
         for (uint256 i = 0; i < 50; i++) {
             if (epochCursor >= _lastTokenTime) break;
 
-            uint256 balance = ve.balanceOfNFTAt(
-                _tokenId,
-                epochCursor + Constants.EPOCH - 1
-            );
-            uint256 supply = ve.totalSupplyAt(
-                epochCursor + Constants.EPOCH - 1
-            );
+            uint256 balance = ve.balanceOfNFTAt(_tokenId, epochCursor + Constants.EPOCH - 1);
+            uint256 supply = ve.totalSupplyAt(epochCursor + Constants.EPOCH - 1);
             supply = supply == 0 ? 1 : supply;
             toDistribute += (balance * tokensPerEpoch[epochCursor]) / supply;
             epochCursor += Constants.EPOCH;
@@ -157,25 +130,22 @@ contract RewardsDistributor is IRewardsDistributor {
     }
 
     /// @inheritdoc IRewardsDistributor
-    function claimable(
-        uint256 _tokenId
-    ) external view returns (uint256 claimable_) {
-        uint256 _lastTokenTime = (lastTokenTime / Constants.EPOCH) *
-            Constants.EPOCH;
-        (claimable_, , ) = _claimable(_tokenId, _lastTokenTime);
+    function claimable(uint256 _tokenId) external view returns (uint256 claimable_) {
+        uint256 _lastTokenTime = (lastTokenTime / Constants.EPOCH) * Constants.EPOCH;
+        (claimable_,,) = _claimable(_tokenId, _lastTokenTime);
     }
 
     /// @inheritdoc IRewardsDistributor
     function claim(uint256 _tokenId) external returns (uint256) {
-        uint256 currentEpochStart = (block.timestamp / Constants.EPOCH) *
-            Constants.EPOCH;
-        if (IMinter(minter).activePeriod() < currentEpochStart)
+        uint256 currentEpochStart = (block.timestamp / Constants.EPOCH) * Constants.EPOCH;
+        if (IMinter(minter).activePeriod() < currentEpochStart) {
             revert UpdatePeriod();
-        if (ve.escrowType(_tokenId) == IVotingEscrow.EscrowType.LOCKED)
+        }
+        if (ve.escrowType(_tokenId) == IVotingEscrow.EscrowType.LOCKED) {
             revert NotManagedOrNormalNFT();
+        }
         uint256 _timestamp = block.timestamp;
-        uint256 _lastTokenTime = (lastTokenTime / Constants.EPOCH) *
-            Constants.EPOCH;
+        uint256 _lastTokenTime = (lastTokenTime / Constants.EPOCH) * Constants.EPOCH;
         uint256 amount = _claim(_tokenId, _lastTokenTime);
         if (amount != 0) {
             IVotingEscrow.LockedBalance memory _locked = ve.locked(_tokenId);
@@ -192,26 +162,24 @@ contract RewardsDistributor is IRewardsDistributor {
 
     /// @inheritdoc IRewardsDistributor
     function claimMany(uint256[] calldata _tokenIds) external returns (bool) {
-        uint256 currentEpochStart = (block.timestamp / Constants.EPOCH) *
-            Constants.EPOCH;
-        if (IMinter(minter).activePeriod() < currentEpochStart)
+        uint256 currentEpochStart = (block.timestamp / Constants.EPOCH) * Constants.EPOCH;
+        if (IMinter(minter).activePeriod() < currentEpochStart) {
             revert UpdatePeriod();
+        }
         uint256 _timestamp = block.timestamp;
-        uint256 _lastTokenTime = (lastTokenTime / Constants.EPOCH) *
-            Constants.EPOCH;
+        uint256 _lastTokenTime = (lastTokenTime / Constants.EPOCH) * Constants.EPOCH;
         uint256 total = 0;
         uint256 _length = _tokenIds.length;
 
         for (uint256 i = 0; i < _length; i++) {
             uint256 _tokenId = _tokenIds[i];
-            if (ve.escrowType(_tokenId) == IVotingEscrow.EscrowType.LOCKED)
+            if (ve.escrowType(_tokenId) == IVotingEscrow.EscrowType.LOCKED) {
                 revert NotManagedOrNormalNFT();
+            }
             if (_tokenId == 0) break;
             uint256 amount = _claim(_tokenId, _lastTokenTime);
             if (amount != 0) {
-                IVotingEscrow.LockedBalance memory _locked = ve.locked(
-                    _tokenId
-                );
+                IVotingEscrow.LockedBalance memory _locked = ve.locked(_tokenId);
                 if (_timestamp >= _locked.end && !_locked.isPermanent) {
                     address _owner = ve.ownerOf(_tokenId);
                     IERC20(token).safeTransfer(_owner, amount);

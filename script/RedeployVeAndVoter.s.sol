@@ -22,9 +22,9 @@ import {RewardsDistributor} from "../src/RewardsDistributor.sol";
 ///   WHITELIST_TOKEN  token to whitelist in Voter (optional, defaults to TOWN)
 contract RedeployVeAndVoter is Script {
     // ── Existing protocol addresses ──────────────────────────────────────────
-    address constant TOWN             = 0xf3b74999EC39959132F20be641fBeb1941B13A22;
+    address constant TOWN = 0xf3b74999EC39959132F20be641fBeb1941B13A22;
     address constant FACTORY_REGISTRY = 0xc96449BF5C35915B0871140C023Ab788c84F676D;
-    address constant MINTER           = 0xd0E5FCb608774976699d4A37205AEeEccC9A2b17;
+    address constant MINTER = 0xd0E5FCb608774976699d4A37205AEeEccC9A2b17;
 
     struct Deployment {
         address ve;
@@ -34,8 +34,8 @@ contract RedeployVeAndVoter is Script {
     }
 
     function run() public returns (Deployment memory d) {
-        uint256 deployerKey    = vm.envUint("PRIVATE_KEY");
-        address forwarder      = vm.envOr("FORWARDER", address(0));
+        uint256 deployerKey = vm.envUint("PRIVATE_KEY");
+        address forwarder = vm.envOr("FORWARDER", address(0));
         address whitelistToken = vm.envOr("WHITELIST_TOKEN", TOWN);
 
         vm.startBroadcast(deployerKey);
@@ -45,21 +45,18 @@ contract RedeployVeAndVoter is Script {
         _log(d);
     }
 
-    function _deploy(
-        address forwarder,
-        address whitelistToken
-    ) internal returns (Deployment memory d) {
-        VotingEscrow ve             = new VotingEscrow(forwarder, TOWN, FACTORY_REGISTRY);
-        Voter voter                 = new Voter(forwarder, address(ve), FACTORY_REGISTRY);
-        VeArtProxy artProxy         = new VeArtProxy(address(ve));
+    function _deploy(address forwarder, address whitelistToken) internal returns (Deployment memory d) {
+        VotingEscrow ve = new VotingEscrow(forwarder, TOWN, FACTORY_REGISTRY);
+        Voter voter = new Voter(forwarder, address(ve), FACTORY_REGISTRY);
+        VeArtProxy artProxy = new VeArtProxy(address(ve));
         RewardsDistributor rewardsDist = new RewardsDistributor(address(ve));
 
         _wireContracts(ve, voter, artProxy, rewardsDist, whitelistToken);
 
         d = Deployment({
-            ve:                 address(ve),
-            voter:              address(voter),
-            artProxy:           address(artProxy),
+            ve: address(ve),
+            voter: address(voter),
+            artProxy: address(artProxy),
             rewardsDistributor: address(rewardsDist)
         });
     }

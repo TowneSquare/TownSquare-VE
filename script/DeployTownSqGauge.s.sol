@@ -16,9 +16,7 @@ contract DeployGauge is Script {
 
         // Deploy MockVoter first — it becomes the authorised voter on the gauge.
 
-        MockVoter mockVoter = MockVoter(
-            0x04D2a0E0b072FD6483bfAb8347B59ccF817Bc836
-        );
+        MockVoter mockVoter = MockVoter(0x04D2a0E0b072FD6483bfAb8347B59ccF817Bc836);
 
         // IERC20(rewardToken).approve(address(mockVoter), 1000 ether);
 

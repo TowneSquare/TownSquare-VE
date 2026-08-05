@@ -2,15 +2,11 @@
 pragma solidity ^0.8.24;
 
 library Messages {
-    function convertEVMAddressToGenericAddress(
-        address addr
-    ) internal pure returns (bytes32) {
+    function convertEVMAddressToGenericAddress(address addr) internal pure returns (bytes32) {
         return bytes32(uint256(uint160(addr)));
     }
 
-    function convertGenericAddressToEVMAddress(
-        bytes32 addr
-    ) internal pure returns (address) {
+    function convertGenericAddressToEVMAddress(bytes32 addr) internal pure returns (address) {
         return address(uint160(uint256(addr)));
     }
 }

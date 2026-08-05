@@ -16,9 +16,7 @@ interface ILoanController {
         uint256 rewardIndex;
     }
 
-    function getUserLoan(
-        bytes32 loanId
-    )
+    function getUserLoan(bytes32 loanId)
         external
         view
         returns (

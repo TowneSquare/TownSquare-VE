@@ -20,11 +20,7 @@ interface ITokenMinter {
     error InvalidTotalPercent();
 
     event AcceptTeam(address indexed newTeam);
-    event Distributed(
-        uint8 indexed distribution,
-        address indexed to,
-        uint256 amount
-    );
+    event Distributed(uint8 indexed distribution, address indexed to, uint256 amount);
 
     /// @notice The TOWN token
     function town() external view returns (ITown);
@@ -66,9 +62,5 @@ interface ITokenMinter {
     /// @param _distribution The bucket to draw from
     /// @param _amount       Amount to transfer
     /// @param _to           Recipient address
-    function distribute(
-        Distribution _distribution,
-        uint256 _amount,
-        address _to
-    ) external;
+    function distribute(Distribution _distribution, uint256 _amount, address _to) external;
 }

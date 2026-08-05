@@ -55,26 +55,10 @@ interface IVoter {
         uint256 totalWeight,
         uint256 timestamp
     );
-    event NotifyReward(
-        address indexed sender,
-        address indexed reward,
-        uint256 amount
-    );
-    event DistributeReward(
-        address indexed sender,
-        address indexed gauge,
-        uint256 amount
-    );
-    event WhitelistToken(
-        address indexed whitelister,
-        address indexed token,
-        bool indexed _bool
-    );
-    event WhitelistNFT(
-        address indexed whitelister,
-        uint256 indexed tokenId,
-        bool indexed _bool
-    );
+    event NotifyReward(address indexed sender, address indexed reward, uint256 amount);
+    event DistributeReward(address indexed sender, address indexed gauge, uint256 amount);
+    event WhitelistToken(address indexed whitelister, address indexed token, bool indexed _bool);
+    event WhitelistNFT(address indexed whitelister, uint256 indexed tokenId, bool indexed _bool);
 
     /// @notice Store trusted forwarder address to pass into factories
     function forwarder() external view returns (address);
@@ -117,10 +101,7 @@ interface IVoter {
     function weights(address pool) external view returns (uint256);
 
     /// @dev NFT => Pool => Votes
-    function votes(
-        uint256 tokenId,
-        address pool
-    ) external view returns (uint256);
+    function votes(uint256 tokenId, address pool) external view returns (uint256);
 
     /// @dev NFT => Total voting weight of NFT
     function usedWeights(uint256 tokenId) external view returns (uint256);
@@ -174,11 +155,7 @@ interface IVoter {
     /// @param _tokenId     Id of veNFT you are voting with.
     /// @param _poolVote    Array of pools you are voting for.
     /// @param _weights     Weights of pools.
-    function vote(
-        uint256 _tokenId,
-        address[] calldata _poolVote,
-        uint256[] calldata _weights
-    ) external;
+    function vote(uint256 _tokenId, address[] calldata _poolVote, uint256[] calldata _weights) external;
 
     /// @notice Called by users to reset voting state. Required if you wish to make changes to
     ///         veNFT state (e.g. merge, split, deposit into managed etc).
@@ -204,33 +181,25 @@ interface IVoter {
 
     /// @notice Claim emissions from gauges.
     /// @param _gauges Array of gauges to collect emissions from.
-    function claimRewards(
-        address[] memory _gauges,
-        uint256[] memory _rewards,
-        bytes32[][] memory _proofs
-    ) external;
+    function claimRewards(address[] memory _gauges, uint256[] memory _rewards, bytes32[][] memory _proofs) external;
 
     /// @notice Claim incentives for a given NFT.
     /// @dev Utility to help batch incentive claims.
     /// @param _incentives  Array of IncentiveVotingReward contracts to collect from.
     /// @param _tokens  Array of tokens that are used as incentives.
     /// @param _tokenId Id of veNFT that you wish to claim incentives for.
-    function claimIncentives(
-        address[] memory _incentives,
-        address[][] memory _tokens,
-        uint256 _tokenId
-    ) external;
+    function claimIncentives(address[] memory _incentives, address[][] memory _tokens, uint256 _tokenId) external;
 
     /// @notice Claim fees for a given NFT.
     /// @dev Utility to help batch fee claims.
     /// @param _fees    Array of FeesVotingReward contracts to collect from.
     /// @param _tokens  Array of tokens that are used as fees.
     /// @param _tokenId Id of veNFT that you wish to claim fees for.
-    function claimFees(
-        address[] memory _fees,
-        address[][] memory _tokens,
-        uint256 _tokenId
-    ) external;
+    function claimFees(address[] memory _fees, address[][] memory _tokens, uint256 _tokenId) external;
+
+    /// @notice Update the minter address. Only callable by the current minter.
+    /// @param _minter New minter address.
+    function setMinter(address _minter) external;
 
     /// @notice Set new governor.
     /// @dev Throws if not called by governor.
@@ -271,21 +240,21 @@ interface IVoter {
     /// @dev Governor can create a new gauge for a pool with any address.
     /// @param _poolFactory .
     /// @param _poolId .
-    function createGauge(
-        address _poolFactory,
-        uint8 _poolId
-    ) external returns (address);
+    function createGauge(address _poolFactory, uint8 _poolId) external returns (address);
 
     /// @notice Sets the collateral/borrow reward split for a gauge.
     /// @dev Only callable by governor. _collateralBps + _borrowBps must equal 10000.
     /// @param _gauge Address of the gauge to update.
     /// @param _collateralBps Basis points for collateral rewards.
     /// @param _borrowBps Basis points for borrow rewards.
-    function setGaugeRewardSplit(
-        address _gauge,
-        uint256 _collateralBps,
-        uint256 _borrowBps
-    ) external;
+    function setGaugeRewardSplit(address _gauge, uint256 _collateralBps, uint256 _borrowBps) external;
+
+    /// @notice Sets the Merkle root for a gauge's reward distribution.
+    /// @dev Throws if not called by governor.
+    ///      Throws if gauge is not registered.
+    /// @param _gauge The gauge address.
+    /// @param _root  The new Merkle root.
+    function setGaugeMerkleRoot(address _gauge, bytes32 _root) external;
 
     /// @notice Kills a gauge. The gauge will not receive any new emissions and cannot be deposited into.
     ///         Can still withdraw from gauge.

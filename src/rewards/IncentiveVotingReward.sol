@@ -6,21 +6,16 @@ import {VotingReward} from "./VotingReward.sol";
 
 /// @notice Incentives pay out rewards for a given pool based on the votes that were received from the user (goes hand in hand with Voter.vote())
 contract IncentiveVotingReward is VotingReward {
-    constructor(
-        address _voter,
-        address[] memory _rewards
-    ) VotingReward(_voter, _rewards) {}
+    constructor(address _voter, address[] memory _rewards) VotingReward(_voter, _rewards) {}
 
     /// @inheritdoc VotingReward
-    function notifyRewardAmount(
-        address token,
-        uint256 amount
-    ) external override nonReentrant {
+    function notifyRewardAmount(address token, uint256 amount) external override nonReentrant {
         address sender = _msgSender();
 
         if (!isReward[token]) {
-            if (!IVoter(voter).isWhitelistedToken(token))
+            if (!IVoter(voter).isWhitelistedToken(token)) {
                 revert NotWhitelisted();
+            }
             isReward[token] = true;
             rewards.push(token);
         }

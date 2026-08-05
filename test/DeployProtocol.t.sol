@@ -22,10 +22,7 @@ import {MockLoanController} from "./mocks/MockLoanController.sol";
 ///      intended deployer. This harness inherits deploy() so broadcast starts
 ///      in the same frame that performs the nested creates.
 contract DeployProtocolHarness is DeployProtocol {
-    function deployWithBroadcast(
-        Config memory cfg,
-        address deployer
-    ) external returns (Deployment memory d) {
+    function deployWithBroadcast(Config memory cfg, address deployer) external returns (Deployment memory d) {
         vm.startBroadcast(deployer);
         d = deploy(cfg, deployer);
         vm.stopBroadcast();
@@ -62,17 +59,10 @@ contract DeployProtocolTest is Test {
     }
 
     function _baseConfig() internal view returns (DeployProtocol.Config memory) {
-        return
-            DeployProtocol.Config({
-                ccipAdmin: ccipAdmin,
-                team: team,
-                loanController: address(loanController)
-            });
+        return DeployProtocol.Config({ccipAdmin: ccipAdmin, team: team, loanController: address(loanController)});
     }
 
-    function _deploy(
-        DeployProtocol.Config memory cfg
-    ) internal returns (DeployProtocol.Deployment memory d) {
+    function _deploy(DeployProtocol.Config memory cfg) internal returns (DeployProtocol.Deployment memory d) {
         d = harness.deployWithBroadcast(cfg, deployer);
     }
 
@@ -81,16 +71,11 @@ contract DeployProtocolTest is Test {
         DeployProtocol.Deployment memory d = _deploy(cfg);
 
         // --- factory stack ---
-        assertEq(
-            PoolFactory(d.poolFactory).loanController(),
-            address(loanController)
-        );
+        assertEq(PoolFactory(d.poolFactory).loanController(), address(loanController));
 
         FactoryRegistry registry = FactoryRegistry(d.factoryRegistry);
         assertEq(registry.fallbackPoolFactory(), d.poolFactory);
-        (address vrf, address gf) = registry.factoriesToPoolFactory(
-            d.poolFactory
-        );
+        (address vrf, address gf) = registry.factoriesToPoolFactory(d.poolFactory);
         assertEq(vrf, d.votingRewardsFactory);
         assertEq(gf, d.gaugeFactory);
         assertEq(registry.managedRewardsFactory(), d.managedRewardsFactory);
@@ -117,22 +102,10 @@ contract DeployProtocolTest is Test {
         TokenMinter tokenMinter = TokenMinter(d.tokenMinter);
         assertEq(tokenMinter.investorShare(), (INITIAL_SUPPLY * 1800) / 10_000);
         assertEq(tokenMinter.teamShare(), (INITIAL_SUPPLY * 1500) / 10_000);
-        assertEq(
-            tokenMinter.foundationShare(),
-            (INITIAL_SUPPLY * 2000) / 10_000
-        );
-        assertEq(
-            tokenMinter.communityShare(),
-            (INITIAL_SUPPLY * 3700) / 10_000
-        );
-        assertEq(
-            tokenMinter.ecosystemShare(),
-            (INITIAL_SUPPLY * 900) / 10_000
-        );
-        assertEq(
-            tokenMinter.liquidityShare(),
-            (INITIAL_SUPPLY * 100) / 10_000
-        );
+        assertEq(tokenMinter.foundationShare(), (INITIAL_SUPPLY * 2000) / 10_000);
+        assertEq(tokenMinter.communityShare(), (INITIAL_SUPPLY * 3700) / 10_000);
+        assertEq(tokenMinter.ecosystemShare(), (INITIAL_SUPPLY * 900) / 10_000);
+        assertEq(tokenMinter.liquidityShare(), (INITIAL_SUPPLY * 100) / 10_000);
     }
 
     function test_TeamOnlyWiringSkippedWhenTeamIsNotDeployer() public {

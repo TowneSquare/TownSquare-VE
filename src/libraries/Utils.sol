@@ -12,10 +12,7 @@ library Utils {
     /// @param fAmount The amount of fAsset.
     /// @param depositInterestIndexAtT 18dp - The deposit interest index at time T.
     /// @return The corresponding underling asset amount.
-    function toUnderlingAmount(
-        uint256 fAmount,
-        uint256 depositInterestIndexAtT
-    ) internal pure returns (uint256) {
+    function toUnderlingAmount(uint256 fAmount, uint256 depositInterestIndexAtT) internal pure returns (uint256) {
         return fAmount.mulDiv(depositInterestIndexAtT, ONE_18_DP);
     }
 }

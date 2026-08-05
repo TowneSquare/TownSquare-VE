@@ -13,7 +13,7 @@ interface IMinter {
     error NotPendingTeam();
     error NotEnoughTown();
 
-    event Mint(address indexed sender, uint256 emission);
+    event Emit(address indexed sender, uint256 emission);
     event AcceptTeam(address indexed newTeam);
     event EmissionAmountSet(uint256 emissionAmount);
 

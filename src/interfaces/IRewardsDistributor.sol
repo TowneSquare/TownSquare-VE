@@ -5,12 +5,7 @@ import {IVotingEscrow} from "./IVotingEscrow.sol";
 
 interface IRewardsDistributor {
     event CheckpointToken(uint256 time, uint256 tokens);
-    event Claimed(
-        uint256 indexed tokenId,
-        uint256 indexed epochStart,
-        uint256 indexed epochEnd,
-        uint256 amount
-    );
+    event Claimed(uint256 indexed tokenId, uint256 indexed epochStart, uint256 indexed epochEnd, uint256 amount);
 
     error NotMinter();
     error NotManagedOrNormalNFT();

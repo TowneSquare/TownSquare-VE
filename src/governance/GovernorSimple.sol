@@ -311,9 +311,7 @@ abstract contract GovernorSimple is ERC165, EIP712, Nonces, Ownable, IGovernor, 
             uint256 proposerVotes = getVotes({_account: proposer, _tokenId: _tokenId, _timepoint: clock() - 1});
             if (proposerVotes < votesThreshold) {
                 revert GovernorInsufficientProposerVotes({
-                    _proposer: proposer,
-                    _votes: proposerVotes,
-                    _threshold: votesThreshold
+                    _proposer: proposer, _votes: proposerVotes, _threshold: votesThreshold
                 });
             }
         }
@@ -348,16 +346,12 @@ abstract contract GovernorSimple is ERC165, EIP712, Nonces, Ownable, IGovernor, 
 
         if (_targets.length != _values.length || _targets.length != _calldatas.length || _targets.length == 0) {
             revert GovernorInvalidProposalLength({
-                _targets: _targets.length,
-                _calldatas: _calldatas.length,
-                _values: _values.length
+                _targets: _targets.length, _calldatas: _calldatas.length, _values: _values.length
             });
         }
         if (_proposals[_proposalId].voteStart != 0) {
             revert GovernorUnexpectedProposalState({
-                _proposalId: _proposalId,
-                _current: state({_proposalId: _proposalId}),
-                _expectedStates: bytes32(0)
+                _proposalId: _proposalId, _current: state({_proposalId: _proposalId}), _expectedStates: bytes32(0)
             });
         }
 
@@ -395,15 +389,11 @@ abstract contract GovernorSimple is ERC165, EIP712, Nonces, Ownable, IGovernor, 
         bytes32 _descriptionHash
     ) public virtual returns (uint256) {
         uint256 proposalId = hashProposal({
-            _targets: _targets,
-            _values: _values,
-            _calldatas: _calldatas,
-            _descriptionHash: _descriptionHash
+            _targets: _targets, _values: _values, _calldatas: _calldatas, _descriptionHash: _descriptionHash
         });
 
         _validateStateBitmap({
-            _proposalId: proposalId,
-            _allowedStates: _encodeStateBitmap({_proposalState: ProposalState.Succeeded})
+            _proposalId: proposalId, _allowedStates: _encodeStateBitmap({_proposalState: ProposalState.Succeeded})
         });
 
         uint48 etaSeconds = _queueOperations({
@@ -457,10 +447,7 @@ abstract contract GovernorSimple is ERC165, EIP712, Nonces, Ownable, IGovernor, 
         bytes32 _descriptionHash
     ) public payable virtual returns (uint256) {
         uint256 proposalId = hashProposal({
-            _targets: _targets,
-            _values: _values,
-            _calldatas: _calldatas,
-            _descriptionHash: _descriptionHash
+            _targets: _targets, _values: _values, _calldatas: _calldatas, _descriptionHash: _descriptionHash
         });
 
         _validateStateBitmap({
@@ -543,11 +530,7 @@ abstract contract GovernorSimple is ERC165, EIP712, Nonces, Ownable, IGovernor, 
      */
     function castVote(uint256 _proposalId, uint256 _tokenId, uint8 _support) public virtual returns (uint256) {
         return _castVote({
-            _proposalId: _proposalId,
-            _account: msg.sender,
-            _tokenId: _tokenId,
-            _support: _support,
-            _reason: ""
+            _proposalId: _proposalId, _account: msg.sender, _tokenId: _tokenId, _support: _support, _reason: ""
         });
     }
 
@@ -560,11 +543,7 @@ abstract contract GovernorSimple is ERC165, EIP712, Nonces, Ownable, IGovernor, 
         returns (uint256)
     {
         return _castVote({
-            _proposalId: _proposalId,
-            _account: msg.sender,
-            _tokenId: _tokenId,
-            _support: _support,
-            _reason: _reason
+            _proposalId: _proposalId, _account: msg.sender, _tokenId: _tokenId, _support: _support, _reason: _reason
         });
     }
 
@@ -697,8 +676,7 @@ abstract contract GovernorSimple is ERC165, EIP712, Nonces, Ownable, IGovernor, 
         bytes memory _params
     ) internal virtual returns (uint256) {
         _validateStateBitmap({
-            _proposalId: _proposalId,
-            _allowedStates: _encodeStateBitmap({_proposalState: ProposalState.Active})
+            _proposalId: _proposalId, _allowedStates: _encodeStateBitmap({_proposalState: ProposalState.Active})
         });
 
         uint256 totalWeight = _getVotes({
@@ -828,9 +806,7 @@ abstract contract GovernorSimple is ERC165, EIP712, Nonces, Ownable, IGovernor, 
         ProposalState currentState = state({_proposalId: _proposalId});
         if (_encodeStateBitmap({_proposalState: currentState}) & _allowedStates == bytes32(0)) {
             revert GovernorUnexpectedProposalState({
-                _proposalId: _proposalId,
-                _current: currentState,
-                _expectedStates: _allowedStates
+                _proposalId: _proposalId, _current: currentState, _expectedStates: _allowedStates
             });
         }
         return currentState;

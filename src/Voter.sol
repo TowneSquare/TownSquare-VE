@@ -2,9 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
-import {
-    IVotingRewardsFactory
-} from "./interfaces/factories/IVotingRewardsFactory.sol";
+import {IVotingRewardsFactory} from "./interfaces/factories/IVotingRewardsFactory.sol";
 import {IGauge} from "./interfaces/IGauge.sol";
 import {IGaugeFactory} from "./interfaces/factories/IGaugeFactory.sol";
 import {IMinter} from "./interfaces/IMinter.sol";
@@ -15,15 +13,9 @@ import {IVoter} from "./interfaces/IVoter.sol";
 import {IVotingEscrow} from "./interfaces/IVotingEscrow.sol";
 import {IFactoryRegistry} from "./interfaces/factories/IFactoryRegistry.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {
-    SafeERC20
-} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {
-    ERC2771Context
-} from "@openzeppelin/contracts/metatx/ERC2771Context.sol";
-import {
-    ReentrancyGuardTransient
-} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {ERC2771Context} from "@openzeppelin/contracts/metatx/ERC2771Context.sol";
+import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {TownsquareTimeLibrary} from "./libraries/TownsquareTimeLibrary.sol";
 
 /// @title TownSquare Voter
@@ -93,11 +85,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     /// @inheritdoc IVoter
     mapping(address => uint256) public claimable;
 
-    constructor(
-        address _forwarder,
-        address _ve,
-        address _factoryRegistry
-    ) ERC2771Context(_forwarder) {
+    constructor(address _forwarder, address _ve, address _factoryRegistry) ERC2771Context(_forwarder) {
         forwarder = _forwarder;
         ve = _ve;
         factoryRegistry = _factoryRegistry;
@@ -112,14 +100,8 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
 
     modifier onlyNewEpoch(uint256 _tokenId) {
         // ensure new epoch since last vote
-        if (
-            TownsquareTimeLibrary.epochStart(block.timestamp) <=
-            lastVoted[_tokenId]
-        ) revert AlreadyVotedOrDeposited();
-        if (
-            block.timestamp <=
-            TownsquareTimeLibrary.epochVoteStart(block.timestamp)
-        ) revert DistributeWindow();
+        if (TownsquareTimeLibrary.epochStart(block.timestamp) <= lastVoted[_tokenId]) revert AlreadyVotedOrDeposited();
+        if (block.timestamp <= TownsquareTimeLibrary.epochVoteStart(block.timestamp)) revert DistributeWindow();
         _;
     }
 
@@ -131,9 +113,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
         return TownsquareTimeLibrary.epochNext(_timestamp);
     }
 
-    function epochVoteStart(
-        uint256 _timestamp
-    ) external pure returns (uint256) {
+    function epochVoteStart(uint256 _timestamp) external pure returns (uint256) {
         return TownsquareTimeLibrary.epochVoteStart(_timestamp);
     }
 
@@ -152,6 +132,12 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IVoter
+    function setMinter(address _minter) external nonReentrant {
+        if (_msgSender() != minter) revert NotMinter();
+        if (_minter == address(0)) revert ZeroAddress();
+        minter = _minter;
+    }
+
     function setGovernor(address _governor) public {
         if (_msgSender() != governor) revert NotGovernor();
         if (_governor == address(0)) revert ZeroAddress();
@@ -175,18 +161,18 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     /// @inheritdoc IVoter
     function setMaxVotingNum(uint256 _maxVotingNum) external {
         if (_msgSender() != governor) revert NotGovernor();
-        if (_maxVotingNum < MIN_MAXVOTINGNUM)
+        if (_maxVotingNum < MIN_MAXVOTINGNUM) {
             revert MaximumVotingNumberTooLow();
+        }
         if (_maxVotingNum == maxVotingNum) revert SameValue();
         maxVotingNum = _maxVotingNum;
     }
 
     /// @inheritdoc IVoter
-    function reset(
-        uint256 _tokenId
-    ) external onlyNewEpoch(_tokenId) nonReentrant {
-        if (!IVotingEscrow(ve).isApprovedOrOwner(msg.sender, _tokenId))
+    function reset(uint256 _tokenId) external onlyNewEpoch(_tokenId) nonReentrant {
+        if (!IVotingEscrow(ve).isApprovedOrOwner(msg.sender, _tokenId)) {
             revert NotApprovedOrOwner();
+        }
         _reset(_tokenId);
     }
 
@@ -204,19 +190,9 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
                 weights[_pool] -= _votes;
                 delete votes[_tokenId][_pool];
                 //IReward(gaugeToFees[gauges[_pool]])._withdraw(_votes, _tokenId);
-                IReward(gaugeToIncentive[gauges[_pool]])._withdraw(
-                    _votes,
-                    _tokenId
-                );
+                IReward(gaugeToIncentive[gauges[_pool]])._withdraw(_votes, _tokenId);
                 _totalWeight += _votes;
-                emit Abstained(
-                    _msgSender(),
-                    _pool,
-                    _tokenId,
-                    _votes,
-                    weights[_pool],
-                    block.timestamp
-                );
+                emit Abstained(_msgSender(), _pool, _tokenId, _votes, weights[_pool], block.timestamp);
             }
         }
         IVotingEscrow(ve).voting(_tokenId, false);
@@ -228,12 +204,10 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     /// @inheritdoc IVoter
     function poke(uint256 _tokenId) external nonReentrant {
         address _sender = _msgSender();
-        if (!IVotingEscrow(ve).isApprovedOrOwner(_sender, _tokenId))
+        if (!IVotingEscrow(ve).isApprovedOrOwner(_sender, _tokenId)) {
             revert NotApprovedOrOwner();
-        if (
-            block.timestamp <=
-            TownsquareTimeLibrary.epochVoteStart(block.timestamp)
-        ) revert DistributeWindow();
+        }
+        if (block.timestamp <= TownsquareTimeLibrary.epochVoteStart(block.timestamp)) revert DistributeWindow();
         uint256 _weight = IVotingEscrow(ve).balanceOfNFT(_tokenId);
         _poke(_tokenId, _weight);
     }
@@ -249,12 +223,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
         _vote(_tokenId, _weight, _poolVote, _weights);
     }
 
-    function _vote(
-        uint256 _tokenId,
-        uint256 _weight,
-        address[] memory _poolVote,
-        uint256[] memory _weights
-    ) internal {
+    function _vote(uint256 _tokenId, uint256 _weight, address[] memory _poolVote, uint256[] memory _weights) internal {
         _reset(_tokenId);
         uint256 _poolCnt = _poolVote.length;
         uint256 _totalVoteWeight = 0;
@@ -272,8 +241,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
             if (!isAlive[_gauge]) revert GaugeNotAlive(_gauge);
 
             if (isGauge[_gauge]) {
-                uint256 _poolWeight = (_weights[i] * _weight) /
-                    _totalVoteWeight;
+                uint256 _poolWeight = (_weights[i] * _weight) / _totalVoteWeight;
                 if (votes[_tokenId][_pool] != 0) revert NonZeroVotes();
                 if (_poolWeight == 0) revert ZeroBalance();
                 _updateFor(_gauge);
@@ -283,20 +251,10 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
                 weights[_pool] += _poolWeight;
                 votes[_tokenId][_pool] += _poolWeight;
                 //IReward(gaugeToFees[_gauge])._deposit(_poolWeight, _tokenId);
-                IReward(gaugeToIncentive[_gauge])._deposit(
-                    _poolWeight,
-                    _tokenId
-                );
+                IReward(gaugeToIncentive[_gauge])._deposit(_poolWeight, _tokenId);
                 _usedWeight += _poolWeight;
                 _totalWeight += _poolWeight;
-                emit Voted(
-                    _msgSender(),
-                    _pool,
-                    _tokenId,
-                    _poolWeight,
-                    weights[_pool],
-                    block.timestamp
-                );
+                emit Voted(_msgSender(), _pool, _tokenId, _poolWeight, weights[_pool], block.timestamp);
             }
         }
         if (_usedWeight > 0) IVotingEscrow(ve).voting(_tokenId, true);
@@ -305,23 +263,22 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IVoter
-    function vote(
-        uint256 _tokenId,
-        address[] calldata _poolVote,
-        uint256[] calldata _weights
-    ) external onlyNewEpoch(_tokenId) nonReentrant {
+    function vote(uint256 _tokenId, address[] calldata _poolVote, uint256[] calldata _weights)
+        external
+        onlyNewEpoch(_tokenId)
+        nonReentrant
+    {
         address _sender = _msgSender();
-        if (!IVotingEscrow(ve).isApprovedOrOwner(_sender, _tokenId))
+        if (!IVotingEscrow(ve).isApprovedOrOwner(_sender, _tokenId)) {
             revert NotApprovedOrOwner();
+        }
         if (_poolVote.length != _weights.length) revert UnequalLengths();
         if (_poolVote.length > maxVotingNum) revert TooManyPools();
-        if (IVotingEscrow(ve).deactivated(_tokenId))
+        if (IVotingEscrow(ve).deactivated(_tokenId)) {
             revert InactiveManagedNFT();
+        }
         uint256 _timestamp = block.timestamp;
-        if (
-            (_timestamp > TownsquareTimeLibrary.epochVoteEnd(_timestamp)) &&
-            !isWhitelistedNFT[_tokenId]
-        ) {
+        if ((_timestamp > TownsquareTimeLibrary.epochVoteEnd(_timestamp)) && !isWhitelistedNFT[_tokenId]) {
             revert NotWhitelistedNFT();
         }
         lastVoted[_tokenId] = _timestamp;
@@ -330,43 +287,36 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IVoter
-    function depositManaged(
-        uint256 _tokenId,
-        uint256 _mTokenId
-    ) external nonReentrant onlyNewEpoch(_tokenId) {
+    function depositManaged(uint256 _tokenId, uint256 _mTokenId) external nonReentrant onlyNewEpoch(_tokenId) {
         address _sender = _msgSender();
-        if (!IVotingEscrow(ve).isApprovedOrOwner(_sender, _tokenId))
+        if (!IVotingEscrow(ve).isApprovedOrOwner(_sender, _tokenId)) {
             revert NotApprovedOrOwner();
-        if (IVotingEscrow(ve).deactivated(_mTokenId))
+        }
+        if (IVotingEscrow(ve).deactivated(_mTokenId)) {
             revert InactiveManagedNFT();
+        }
         _reset(_tokenId);
         uint256 _timestamp = block.timestamp;
-        if (_timestamp > TownsquareTimeLibrary.epochVoteEnd(_timestamp))
+        if (_timestamp > TownsquareTimeLibrary.epochVoteEnd(_timestamp)) {
             revert SpecialVotingWindow();
+        }
         lastVoted[_tokenId] = _timestamp;
         IVotingEscrow(ve).depositManaged(_tokenId, _mTokenId);
-        uint256 _weight = IVotingEscrow(ve).balanceOfNFTAt(
-            _mTokenId,
-            block.timestamp
-        );
+        uint256 _weight = IVotingEscrow(ve).balanceOfNFTAt(_mTokenId, block.timestamp);
         _poke(_mTokenId, _weight);
     }
 
     /// @inheritdoc IVoter
-    function withdrawManaged(
-        uint256 _tokenId
-    ) external nonReentrant onlyNewEpoch(_tokenId) {
-        if (!IVotingEscrow(ve).isApprovedOrOwner(_msgSender(), _tokenId))
+    function withdrawManaged(uint256 _tokenId) external nonReentrant onlyNewEpoch(_tokenId) {
+        if (!IVotingEscrow(ve).isApprovedOrOwner(_msgSender(), _tokenId)) {
             revert NotApprovedOrOwner();
+        }
         uint256 _mTokenId = IVotingEscrow(ve).idToManaged(_tokenId);
         IVotingEscrow(ve).withdrawManaged(_tokenId);
         // If the NORMAL veNFT was the last tokenId locked into _mTokenId, reset vote as there is
         // no longer voting power available to the _mTokenId.  Otherwise, updating voting power to accurately
         // reflect the withdrawn voting power.
-        uint256 _weight = IVotingEscrow(ve).balanceOfNFTAt(
-            _mTokenId,
-            block.timestamp
-        );
+        uint256 _weight = IVotingEscrow(ve).balanceOfNFTAt(_mTokenId, block.timestamp);
         if (_weight == 0) {
             _reset(_mTokenId);
             // clear out lastVoted to allow re-voting in the current epoch
@@ -396,24 +346,16 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IVoter
-    function createGauge(
-        address _poolFactory,
-        uint8 _poolId
-    ) external nonReentrant returns (address) {
+    function createGauge(address _poolFactory, uint8 _poolId) external nonReentrant returns (address) {
         address sender = _msgSender();
-        if (
-            !IFactoryRegistry(factoryRegistry).isPoolFactoryApproved(
-                _poolFactory
-            )
-        ) revert FactoryPathNotApproved();
+        if (!IFactoryRegistry(factoryRegistry).isPoolFactoryApproved(_poolFactory)) revert FactoryPathNotApproved();
 
         address _pool = IPoolFactory(_poolFactory).getPool(_poolId);
 
         if (gauges[_pool] != address(0)) revert GaugeExists();
 
-        (address votingRewardsFactory, address gaugeFactory) = IFactoryRegistry(
-            factoryRegistry
-        ).factoriesToPoolFactory(_poolFactory);
+        (address votingRewardsFactory, address gaugeFactory) =
+            IFactoryRegistry(factoryRegistry).factoriesToPoolFactory(_poolFactory);
         address[] memory rewards = new address[](1);
 
         bool isPool = IPoolFactory(_poolFactory).isPool(_poolId);
@@ -422,9 +364,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
             if (!isPool) revert NotAPool();
         }
 
-        address _incentiveVotingReward = IVotingRewardsFactory(
-            votingRewardsFactory
-        ).createRewards(rewards);
+        address _incentiveVotingReward = IVotingRewardsFactory(votingRewardsFactory).createRewards(rewards);
 
         address _gauge = IGaugeFactory(gaugeFactory).createGauge(rewardToken);
 
@@ -438,26 +378,23 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
         pools.push(_pool);
 
         emit GaugeCreated(
-            _poolFactory,
-            votingRewardsFactory,
-            gaugeFactory,
-            _pool,
-            _incentiveVotingReward,
-            _gauge,
-            sender
+            _poolFactory, votingRewardsFactory, gaugeFactory, _pool, _incentiveVotingReward, _gauge, sender
         );
         return _gauge;
     }
 
     /// @inheritdoc IVoter
-    function setGaugeRewardSplit(
-        address _gauge,
-        uint256 _collateralBps,
-        uint256 _borrowBps
-    ) external {
+    function setGaugeRewardSplit(address _gauge, uint256 _collateralBps, uint256 _borrowBps) external {
         if (_msgSender() != governor) revert NotGovernor();
         if (!isGauge[_gauge]) revert NotAGauge();
         IGauge(_gauge).setRewardSplit(_collateralBps, _borrowBps);
+    }
+
+    /// @inheritdoc IVoter
+    function setGaugeMerkleRoot(address _gauge, bytes32 _root) external {
+        if (_msgSender() != governor) revert NotGovernor();
+        if (!isGauge[_gauge]) revert NotAGauge();
+        IGauge(_gauge).setMerkleRoot(_root);
     }
 
     /// @inheritdoc IVoter
@@ -541,11 +478,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IVoter
-    function claimRewards(
-        address[] memory _gauges,
-        uint256[] memory _rewards,
-        bytes32[][] memory _proofs
-    ) external {
+    function claimRewards(address[] memory _gauges, uint256[] memory _rewards, bytes32[][] memory _proofs) external {
         uint256 _length = _gauges.length;
         for (uint256 i = 0; i < _length; i++) {
             IGauge(_gauges[i]).getReward(_rewards[i], _proofs[i]);
@@ -553,13 +486,10 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IVoter
-    function claimIncentives(
-        address[] memory _incentives,
-        address[][] memory _tokens,
-        uint256 _tokenId
-    ) external {
-        if (!IVotingEscrow(ve).isApprovedOrOwner(_msgSender(), _tokenId))
+    function claimIncentives(address[] memory _incentives, address[][] memory _tokens, uint256 _tokenId) external {
+        if (!IVotingEscrow(ve).isApprovedOrOwner(_msgSender(), _tokenId)) {
             revert NotApprovedOrOwner();
+        }
         uint256 _length = _incentives.length;
         for (uint256 i = 0; i < _length; i++) {
             IReward(_incentives[i]).getReward(_tokenId, _tokens[i]);
@@ -567,13 +497,10 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IVoter
-    function claimFees(
-        address[] memory _fees,
-        address[][] memory _tokens,
-        uint256 _tokenId
-    ) external {
-        if (!IVotingEscrow(ve).isApprovedOrOwner(_msgSender(), _tokenId))
+    function claimFees(address[] memory _fees, address[][] memory _tokens, uint256 _tokenId) external {
+        if (!IVotingEscrow(ve).isApprovedOrOwner(_msgSender(), _tokenId)) {
             revert NotApprovedOrOwner();
+        }
         uint256 _length = _fees.length;
         for (uint256 i = 0; i < _length; i++) {
             IReward(_fees[i]).getReward(_tokenId, _tokens[i]);

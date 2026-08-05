@@ -7,9 +7,8 @@ import {IRewardsDistributor} from "./interfaces/IRewardsDistributor.sol";
 import {ITown} from "./interfaces/ITown.sol";
 import {IVoter} from "./interfaces/IVoter.sol";
 import {IVotingEscrow} from "./interfaces/IVotingEscrow.sol";
-import {
-    SafeERC20
-} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Constants} from "./libraries/Constants.sol";
 
 /// @title Minter
@@ -17,6 +16,7 @@ import {Constants} from "./libraries/Constants.sol";
 ///         Holds a token balance funded at deployment; no new tokens are minted.
 contract Minter is IMinter {
     using SafeERC20 for ITown;
+    using SafeERC20 for IERC20;
     using Math for uint256;
 
     ITown public town;
@@ -70,11 +70,21 @@ contract Minter is IMinter {
         ve = IVotingEscrow(_ve);
     }
 
-    function setRewardsDistributor(
-        address _rewardsDistributor
-    ) external onlyTeam {
+    function setRewardsDistributor(address _rewardsDistributor) external onlyTeam {
         if (_rewardsDistributor == address(0)) revert ZeroAddress();
         rewardsDistributor = IRewardsDistributor(_rewardsDistributor);
+    }
+
+    function migrateToNewMinter(address _newMinter) external onlyTeam {
+        if (_newMinter == address(0)) revert ZeroAddress();
+        voter.setMinter(_newMinter);
+        rewardsDistributor.setMinter(_newMinter);
+        uint256 balance = town.balanceOf(address(this));
+        if (balance > 0) town.safeTransfer(_newMinter, balance);
+    }
+
+    function recoverToken(address _token, uint256 _amount) external onlyTeam {
+        IERC20(_token).safeTransfer(team, _amount);
     }
 
     function setEmissionAmount(uint256 _emission) external onlyTeam {
@@ -111,7 +121,7 @@ contract Minter is IMinter {
 
     function calculateGrowth(uint256 _minted) public view returns (uint256) {
         if (activePeriod == 0) return 0;
-        uint256 _veTotal   = ve.totalSupplyAt(activePeriod - 1);
+        uint256 _veTotal = ve.totalSupplyAt(activePeriod - 1);
         uint256 _townTotal = circulatingSupply();
         if (_townTotal == 0) return 0;
         return (((((_minted * _veTotal) / _townTotal) * _veTotal) / _townTotal) * _veTotal) / _townTotal / 2;
@@ -127,8 +137,9 @@ contract Minter is IMinter {
             uint256 _growth = calculateGrowth(emissions);
             uint256 _required = _growth + emissions;
 
-            if (town.balanceOf(address(this)) < _required)
+            if (town.balanceOf(address(this)) < _required) {
                 revert NotEnoughTown();
+            }
 
             town.safeTransfer(address(rewardsDistributor), _growth);
             rewardsDistributor.checkpointToken();
@@ -136,7 +147,7 @@ contract Minter is IMinter {
             town.safeIncreaseAllowance(address(voter), emissions);
             voter.notifyRewardAmount(emissions);
 
-            emit Mint(msg.sender, emissions);
+            emit Emit(msg.sender, emissions);
         }
     }
 }

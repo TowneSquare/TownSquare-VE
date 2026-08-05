@@ -20,9 +20,7 @@ contract GaugeFactory is IGaugeFactory {
         emit SetNotifyAdmin(_admin);
     }
 
-    function createGauge(
-        address _rewardToken
-    ) external returns (address gauge) {
+    function createGauge(address _rewardToken) external returns (address gauge) {
         gauge = address(new Gauge(_rewardToken, msg.sender));
     }
 }

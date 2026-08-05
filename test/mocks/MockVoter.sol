@@ -2,13 +2,8 @@
 pragma solidity ^0.8.24;
 
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
-import {
-    SafeERC20
-} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
-import {
-    Ownable2Step,
-    Ownable
-} from "@openzeppelin/contracts/access/Ownable2Step.sol";
+import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
+import {Ownable2Step, Ownable} from "@openzeppelin/contracts/access/Ownable2Step.sol";
 
 interface ITownSqGauge {
     function setMerkleRoot(bytes32 _root) external;
@@ -34,11 +29,7 @@ contract MockVoter is Ownable2Step {
     /// @notice Transfer `_amount` reward tokens from the caller into this contract,
     ///         approve the gauge to pull them, then trigger notifyRewardAmount.
     function notifyRewardAmount(address _gauge, uint256 _amount) external {
-        IERC20(rewardToken).safeTransferFrom(
-            msg.sender,
-            address(this),
-            _amount
-        );
+        IERC20(rewardToken).safeTransferFrom(msg.sender, address(this), _amount);
         IERC20(rewardToken).forceApprove(_gauge, _amount);
         ITownSqGauge(_gauge).notifyRewardAmount(_amount);
     }

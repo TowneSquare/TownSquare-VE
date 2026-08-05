@@ -52,10 +52,7 @@ contract VoterTest is Test {
         votingRewardsFactory = new VotingRewardsFactory();
         managedRewardsFactory = new ManagedRewardsFactory();
         factoryRegistry = new FactoryRegistry(
-            address(poolFactory),
-            address(votingRewardsFactory),
-            address(gaugeFactory),
-            address(managedRewardsFactory)
+            address(poolFactory), address(votingRewardsFactory), address(gaugeFactory), address(managedRewardsFactory)
         );
 
         ve = new VotingEscrow(address(0), address(town), address(factoryRegistry));
@@ -79,10 +76,7 @@ contract VoterTest is Test {
         vm.warp(block.timestamp + Constants.EPOCH);
     }
 
-    function _createLockFor(
-        address to,
-        uint256 amount
-    ) internal returns (uint256 tokenId) {
+    function _createLockFor(address to, uint256 amount) internal returns (uint256 tokenId) {
         town.transfer(to, amount);
         vm.startPrank(to);
         town.approve(address(ve), amount);
@@ -214,9 +208,7 @@ contract VoterTest is Test {
         assertEq(voter.gauges(pool1), gauge);
     }
 
-    function test_RevertWhen_CreateGaugeByNonGovernorForUnregisteredPool()
-        public
-    {
+    function test_RevertWhen_CreateGaugeByNonGovernorForUnregisteredPool() public {
         vm.prank(alice);
         vm.expectRevert(IVoter.NotAPool.selector);
         voter.createGauge(address(poolFactory), 99);
@@ -271,10 +263,7 @@ contract VoterTest is Test {
 
         assertFalse(voter.isAlive(gauge));
         assertEq(voter.claimable(gauge), 0);
-        assertEq(
-            town.balanceOf(address(minter)),
-            minterBalanceBefore + claimableBefore
-        );
+        assertEq(town.balanceOf(address(minter)), minterBalanceBefore + claimableBefore);
     }
 
     function test_RevertWhen_KillGaugeByNonCouncil() public {
@@ -373,9 +362,7 @@ contract VoterTest is Test {
         poolVote[0] = pool1; // no gauge created for pool1 in this test
 
         vm.prank(alice);
-        vm.expectRevert(
-            abi.encodeWithSelector(IVoter.GaugeDoesNotExist.selector, pool1)
-        );
+        vm.expectRevert(abi.encodeWithSelector(IVoter.GaugeDoesNotExist.selector, pool1));
         voter.vote(tokenId, poolVote, weights);
     }
 
@@ -458,9 +445,7 @@ contract VoterTest is Test {
         voter.notifyRewardAmount(1 ether);
     }
 
-    function test_NotifyRewardAmountByMinterPullsTokensAndUpdatesIndex()
-        public
-    {
+    function test_NotifyRewardAmountByMinterPullsTokensAndUpdatesIndex() public {
         _createGaugeForPool1();
         uint256 tokenId = _createLockFor(alice, 1_000 ether);
         address[] memory poolVote = new address[](1);

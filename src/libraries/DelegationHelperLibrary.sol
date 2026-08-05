@@ -12,18 +12,15 @@ library DelegationHelperLibrary {
 
     /// Helper function to fetch the checkpoint for the last voting checkpoint prior to a timepoint
     /// Adapted from DelegationLogicLibrary.sol:getPastVotesIndex(uint256 tokenId, uint256 timestamp)
-    function getPastCheckpointIndex(
-        IVotingEscrow ve,
-        uint256 mTokenId,
-        uint256 timepoint
-    ) internal view returns (uint48) {
+    function getPastCheckpointIndex(IVotingEscrow ve, uint256 mTokenId, uint256 timepoint)
+        internal
+        view
+        returns (uint48)
+    {
         uint48 nCheckpoints = ve.numCheckpoints(mTokenId);
         if (nCheckpoints == 0) return 0;
         // First check most recent balance
-        if (
-            ve.checkpoints(mTokenId, nCheckpoints - 1).fromTimestamp <=
-            timepoint
-        ) return (nCheckpoints - 1);
+        if (ve.checkpoints(mTokenId, nCheckpoints - 1).fromTimestamp <= timepoint) return (nCheckpoints - 1);
         // Next check implicit zero balance
         if (ve.checkpoints(mTokenId, 0).fromTimestamp > timepoint) return 0;
 
@@ -49,12 +46,11 @@ library DelegationHelperLibrary {
     /// This means it includes rewards that the user is projected to get in the following epoch.
     /// These rewards are not immediately claimable, but the user can vote as if they claimed it.
     /// Adapted from Reward.sol:earned(address token, uint256 tokenId)
-    function earned(
-        IVotingEscrow ve,
-        uint256 mTokenId,
-        uint256 tokenId,
-        uint256 timepoint
-    ) internal view returns (uint256) {
+    function earned(IVotingEscrow ve, uint256 mTokenId, uint256 tokenId, uint256 timepoint)
+        internal
+        view
+        returns (uint256)
+    {
         IReward lmr = IReward(ve.managedToLocked(mTokenId));
         if (lmr.userRewardEpoch(tokenId) == 0) {
             return 0;
@@ -63,32 +59,21 @@ library DelegationHelperLibrary {
         address _rewardToken = ve.token();
         uint256 reward = 0;
         uint256 _supply = 1;
-        uint256 _currTs = TownsquareTimeLibrary.epochStart(
-            lmr.lastEarn(_rewardToken, tokenId)
-        ); // take epoch last claimed in as starting point
+        uint256 _currTs = TownsquareTimeLibrary.epochStart(lmr.lastEarn(_rewardToken, tokenId)); // take epoch last claimed in as starting point
         uint256 _index = lmr.getPriorBalanceIndex(tokenId, _currTs);
 
         // accounts for case where lastEarn is before first checkpoint
-        _currTs = Math.max(
-            _currTs,
-            TownsquareTimeLibrary.epochStart(
-                lmr.userRewardPointHistory(tokenId, _index).ts
-            )
-        );
+        _currTs = Math.max(_currTs, TownsquareTimeLibrary.epochStart(lmr.userRewardPointHistory(tokenId, _index).ts));
 
         // get epochs between end of the current epoch and first checkpoint in same epoch as last claim
-        uint256 numEpochs = (TownsquareTimeLibrary.epochNext(timepoint) -
-            _currTs) / DURATION;
+        uint256 numEpochs = (TownsquareTimeLibrary.epochNext(timepoint) - _currTs) / DURATION;
 
         uint256 balance;
         if (numEpochs > 0) {
             for (uint256 i = 0; i < numEpochs; i++) {
                 balance = lmr.balanceOfNFTAt(tokenId, _currTs + DURATION - 1);
                 _supply = Math.max(lmr.supplyAt(_currTs + DURATION - 1), 1);
-                reward +=
-                    (balance *
-                        lmr.tokenRewardsPerEpoch(_rewardToken, _currTs)) /
-                    _supply;
+                reward += (balance * lmr.tokenRewardsPerEpoch(_rewardToken, _currTs)) / _supply;
 
                 _currTs += DURATION;
             }

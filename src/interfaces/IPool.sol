@@ -32,24 +32,14 @@ interface IPool {
         uint256 averageInterestRate; // 18 d.p.
     }
     function getDepositData() external view returns (DepositData memory);
-    function getVariableBorrowData()
-        external
-        view
-        returns (VariableBorrowData memory);
-    function getStableBorrowData()
-        external
-        view
-        returns (StableBorrowData memory);
+    function getVariableBorrowData() external view returns (VariableBorrowData memory);
+    function getStableBorrowData() external view returns (StableBorrowData memory);
 
     /// @notice Called on pool creation by PoolFactory
     /// @param _token0 Address of token0
     /// @param _token1 Address of token1
     /// @param _stable True if stable, false if volatile
-    function initialize(
-        address _token0,
-        address _token1,
-        bool _stable
-    ) external;
+    function initialize(address _token0, address _token1, bool _stable) external;
 
     function getPoolId() external view returns (uint8);
 }
