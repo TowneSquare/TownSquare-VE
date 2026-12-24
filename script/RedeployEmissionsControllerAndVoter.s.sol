@@ -7,22 +7,22 @@ import {VotingEscrow} from "../src/VotingEscrow.sol";
 import {Voter} from "../src/Voter.sol";
 import {VeArtProxy} from "../src/VeArtProxy.sol";
 import {RewardsDistributor} from "../src/RewardsDistributor.sol";
-import {Minter} from "../src/Minter.sol";
+import {EmissionsController} from "../src/EmissionsController.sol";
 
 /// @notice Full protocol redeploy: VotingEscrow, Voter, VeArtProxy,
-///         RewardsDistributor, and Minter. Only TOWN token and FactoryRegistry
+///         RewardsDistributor, and EmissionsController. Only TOWN token and FactoryRegistry
 ///         are reused from the existing deployment.
 ///
 /// NOTE: All existing veNFT positions, votes, and gauge state are lost.
-///       Fund the new Minter with TOWN after deployment before calling distribute().
+///       Fund the new EmissionsController with TOWN after deployment before calling distribute().
 ///
 /// Required env vars:
-///   PRIVATE_KEY_TWO   deployer key — becomes team on Minter and initial admin
+///   PRIVATE_KEY_TWO   deployer key — becomes team on EmissionsController and initial admin
 ///
 /// Optional env vars:
 ///   EMISSIONS         epoch emission amount in wei (default: 10_000 ether)
 ///   FORWARDER         ERC-2771 trusted forwarder (default: address(0))
-contract RedeployMinterAndVoter is Script {
+contract RedeployEmissionsControllerAndVoter is Script {
     // ── Reused addresses ─────────────────────────────────────────────────────
     address constant TOWN = 0xcDa6e58165a3b4596004ED05366E6e2B8dC82b5C;
     address constant FACTORY_REGISTRY = 0x5FfD14714715B9C444217b5b2B1C94fDf12d1502;
@@ -32,7 +32,7 @@ contract RedeployMinterAndVoter is Script {
         address voter;
         address artProxy;
         address rewardsDistributor;
-        address minter;
+        address emissionsController;
     }
 
     function run() public returns (Deployment memory d) {
@@ -54,32 +54,32 @@ contract RedeployMinterAndVoter is Script {
         Voter voter = new Voter(forwarder, address(ve), FACTORY_REGISTRY);
         VeArtProxy artProxy = new VeArtProxy(address(ve));
         RewardsDistributor rdist = new RewardsDistributor(address(ve));
-        Minter minter = new Minter(TOWN, deployer);
+        EmissionsController emissionsController = new EmissionsController(TOWN, deployer);
 
         // 2. Wire VotingEscrow — deployer is ve.voter at construction so this succeeds
         ve.setVoterAndDistributor(address(voter), address(rdist));
         ve.setArtProxy(address(artProxy));
 
-        // 3. Wire Voter — deployer is voter.minter at construction
+        // 3. Wire Voter — deployer is voter.emissionsController at construction
         address[] memory whitelist = new address[](1);
         whitelist[0] = TOWN;
-        voter.initialize(whitelist, address(minter));
+        voter.initialize(whitelist, address(emissionsController));
 
-        // 4. Wire RewardsDistributor — deployer is rdist.minter at construction
-        rdist.setMinter(address(minter));
+        // 4. Wire RewardsDistributor — deployer is rdist.emissionsController at construction
+        rdist.setEmissionsController(address(emissionsController));
 
-        // 5. Configure Minter
-        minter.setVe(address(ve));
-        minter.setVoter(address(voter));
-        minter.setRewardsDistributor(address(rdist));
-        minter.setEmissionAmount(emissions);
+        // 5. Configure EmissionsController
+        emissionsController.setVe(address(ve));
+        emissionsController.setVoter(address(voter));
+        emissionsController.setRewardsDistributor(address(rdist));
+        emissionsController.setEmissionAmount(emissions);
 
         d = Deployment({
             ve: address(ve),
             voter: address(voter),
             artProxy: address(artProxy),
             rewardsDistributor: address(rdist),
-            minter: address(minter)
+            emissionsController: address(emissionsController)
         });
     }
 
@@ -89,22 +89,22 @@ contract RedeployMinterAndVoter is Script {
         console.log("Voter              :", d.voter);
         console.log("VeArtProxy         :", d.artProxy);
         console.log("RewardsDistributor :", d.rewardsDistributor);
-        console.log("Minter             :", d.minter);
+        console.log("EmissionsController             :", d.emissionsController);
         console.log("");
         console.log("=== Wiring ===");
         console.log("ve.voter                     ->", d.voter);
         console.log("ve.distributor               ->", d.rewardsDistributor);
-        console.log("voter.minter                 ->", d.minter);
-        console.log("minter.ve                    ->", d.ve);
-        console.log("minter.voter                 ->", d.voter);
-        console.log("minter.rewardsDistributor    ->", d.rewardsDistributor);
-        console.log("rewardsDistributor.minter    ->", d.minter);
+        console.log("voter.emissionsController                 ->", d.emissionsController);
+        console.log("emissionsController.ve                    ->", d.ve);
+        console.log("emissionsController.voter                 ->", d.voter);
+        console.log("emissionsController.rewardsDistributor    ->", d.rewardsDistributor);
+        console.log("rewardsDistributor.emissionsController    ->", d.emissionsController);
         console.log("");
         console.log("=== Next step ===");
-        console.log("Fund Minter with TOWN before calling distribute():", d.minter);
+        console.log("Fund EmissionsController with TOWN before calling distribute():", d.emissionsController);
     }
 }
 
-// forge script script/RedeployMinterAndVoter.s.sol \
+// forge script script/RedeployEmissionsControllerAndVoter.s.sol \
 //   --rpc-url https://monad-testnet.g.alchemy.com/v2/MXFViRBG5gYeZUI8VB8KpnmkZVLjgm1w \
 //   --broadcast

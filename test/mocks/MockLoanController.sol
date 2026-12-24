@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {ILoanController} from "../../src/interfaces/ILoanController.sol";
 
-/// @notice Minimal ILoanController stand-in for exercising PoolFactory in tests.
+/// @notice Minimal ILoanController stand-in for exercising LendingProductFactory in tests.
 contract MockLoanController is ILoanController {
     mapping(uint8 => bool) public added;
     mapping(uint8 => address) public pools;

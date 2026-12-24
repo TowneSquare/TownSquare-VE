@@ -14,5 +14,8 @@ interface IGaugeFactory {
     /// @param _admin New administrator that will be able to call `notifyRewardWithoutClaim` on gauges.
     function setNotifyAdmin(address _admin) external;
 
-    function createGauge(address _rewardToken) external returns (address);
+    /// @notice Creates a gauge for `target`. Called by Voter, which becomes the gauge's voter.
+    /// @param target Address the gauge rewards (lending pool, vault, ...)
+    /// @param rewardToken Token emitted to the gauge (TOWN)
+    function createGauge(address target, address rewardToken) external returns (address gauge);
 }

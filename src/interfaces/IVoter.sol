@@ -8,31 +8,31 @@ interface IVoter {
     error GaugeAlreadyKilled();
     error GaugeAlreadyRevived();
     error GaugeExists();
-    error GaugeDoesNotExist(address _pool);
+    error GaugeDoesNotExist(address _target);
     error GaugeNotAlive(address _gauge);
     error InactiveManagedNFT();
     error MaximumVotingNumberTooLow();
     error NonZeroVotes();
-    error NotAPool();
+    error NotATarget();
     error NotAGauge();
     error NotApprovedOrOwner();
     error NotGovernor();
     error NotEmergencyCouncil();
-    error NotMinter();
+    error NotEmissionsController();
     error NotWhitelistedNFT();
     error NotWhitelistedToken();
     error SameValue();
     error SpecialVotingWindow();
-    error TooManyPools();
+    error TooManyTargets();
     error UnequalLengths();
     error ZeroBalance();
     error ZeroAddress();
 
     event GaugeCreated(
-        address indexed poolFactory,
+        address indexed productFactory,
         address indexed votingRewardsFactory,
         address indexed gaugeFactory,
-        address pool,
+        address target,
         address incentiveVotingReward,
         address gauge,
         address creator
@@ -41,7 +41,7 @@ interface IVoter {
     event GaugeRevived(address indexed gauge);
     event Voted(
         address indexed voter,
-        address indexed pool,
+        address indexed target,
         uint256 indexed tokenId,
         uint256 weight,
         uint256 totalWeight,
@@ -49,7 +49,7 @@ interface IVoter {
     );
     event Abstained(
         address indexed voter,
-        address indexed pool,
+        address indexed target,
         uint256 indexed tokenId,
         uint256 weight,
         uint256 totalWeight,
@@ -66,11 +66,11 @@ interface IVoter {
     /// @notice The ve token that governs these contracts
     function ve() external view returns (address);
 
-    /// @notice Factory registry for valid pool / gauge / rewards factories
+    /// @notice Factory registry for valid target / gauge / rewards factories
     function factoryRegistry() external view returns (address);
 
-    /// @notice Address of Minter.sol
-    function minter() external view returns (address);
+    /// @notice Address of EmissionsController.sol
+    function emissionsController() external view returns (address);
 
     /// @notice Standard OZ IGovernor using ve for vote weights.
     function governor() external view returns (address);
@@ -84,24 +84,24 @@ interface IVoter {
     /// @dev Total Voting Weights
     function totalWeight() external view returns (uint256);
 
-    /// @dev Most number of pools one voter can vote for at once
+    /// @dev Most number of targets one voter can vote for at once
     function maxVotingNum() external view returns (uint256);
 
     // mappings
-    /// @dev Pool => Gauge
-    function gauges(address pool) external view returns (address);
+    /// @dev Target => Gauge
+    function gauges(address target) external view returns (address);
 
-    /// @dev Gauge => Pool
-    function poolForGauge(address gauge) external view returns (address);
+    /// @dev Gauge => Target
+    function targetForGauge(address gauge) external view returns (address);
 
     /// @dev Gauge => Incentives Voting Reward
     function gaugeToIncentive(address gauge) external view returns (address);
 
-    /// @dev Pool => Weights
-    function weights(address pool) external view returns (uint256);
+    /// @dev Target => Weights
+    function weights(address target) external view returns (uint256);
 
-    /// @dev NFT => Pool => Votes
-    function votes(uint256 tokenId, address pool) external view returns (uint256);
+    /// @dev NFT => Target => Votes
+    function votes(uint256 tokenId, address target) external view returns (uint256);
 
     /// @dev NFT => Total voting weight of NFT
     function usedWeights(uint256 tokenId) external view returns (uint256);
@@ -124,21 +124,21 @@ interface IVoter {
     /// @dev Gauge => Amount claimable
     function claimable(address gauge) external view returns (uint256);
 
-    /// @notice Number of pools with a Gauge
+    /// @notice Number of targets with a Gauge
     function length() external view returns (uint256);
 
-    /// @notice Called by Minter to distribute weekly emissions rewards for disbursement amongst gauges.
+    /// @notice Called by EmissionsController to distribute weekly emissions rewards for disbursement amongst gauges.
     /// @dev Assumes totalWeight != 0 (Will never be zero as long as users are voting).
-    ///      Throws if not called by minter.
+    ///      Throws if not called by emissionsController.
     /// @param _amount Amount of rewards to distribute.
     function notifyRewardAmount(uint256 _amount) external;
 
-    /// @dev Utility to distribute to gauges of pools in range _start to _finish.
+    /// @dev Utility to distribute to gauges of targets in range _start to _finish.
     /// @param _start   Starting index of gauges to distribute to.
     /// @param _finish  Ending index of gauges to distribute to.
     function distribute(uint256 _start, uint256 _finish) external;
 
-    /// @dev Utility to distribute to gauges of pools in array.
+    /// @dev Utility to distribute to gauges of targets in array.
     /// @param _gauges Array of gauges to distribute to.
     function distribute(address[] memory _gauges) external;
 
@@ -147,15 +147,15 @@ interface IVoter {
     /// @param _tokenId Id of veNFT whose balance you wish to update.
     function poke(uint256 _tokenId) external;
 
-    /// @notice Called by users to vote for pools. Votes distributed proportionally based on weights.
+    /// @notice Called by users to vote for targets. Votes distributed proportionally based on weights.
     ///         Can only vote or deposit into a managed NFT once per epoch.
     ///         Can only vote for gauges that have not been killed.
     /// @dev Weights are distributed proportional to the sum of the weights in the array.
-    ///      Throws if length of _poolVote and _weights do not match.
+    ///      Throws if length of _targetVote and _weights do not match.
     /// @param _tokenId     Id of veNFT you are voting with.
-    /// @param _poolVote    Array of pools you are voting for.
-    /// @param _weights     Weights of pools.
-    function vote(uint256 _tokenId, address[] calldata _poolVote, uint256[] calldata _weights) external;
+    /// @param _targetVote    Array of targets you are voting for.
+    /// @param _weights     Weights of targets.
+    function vote(uint256 _tokenId, address[] calldata _targetVote, uint256[] calldata _weights) external;
 
     /// @notice Called by users to reset voting state. Required if you wish to make changes to
     ///         veNFT state (e.g. merge, split, deposit into managed etc).
@@ -179,10 +179,6 @@ interface IVoter {
     ///         Note that the NFT withdrawn is re-locked to the maximum lock time.
     function withdrawManaged(uint256 _tokenId) external;
 
-    /// @notice Claim emissions from gauges.
-    /// @param _gauges Array of gauges to collect emissions from.
-    function claimRewards(address[] memory _gauges, uint256[] memory _rewards, bytes32[][] memory _proofs) external;
-
     /// @notice Claim incentives for a given NFT.
     /// @dev Utility to help batch incentive claims.
     /// @param _incentives  Array of IncentiveVotingReward contracts to collect from.
@@ -197,9 +193,9 @@ interface IVoter {
     /// @param _tokenId Id of veNFT that you wish to claim fees for.
     function claimFees(address[] memory _fees, address[][] memory _tokens, uint256 _tokenId) external;
 
-    /// @notice Update the minter address. Only callable by the current minter.
-    /// @param _minter New minter address.
-    function setMinter(address _minter) external;
+    /// @notice Update the emissionsController address. Only callable by the current emissionsController.
+    /// @param _emissionsController New emissionsController address.
+    function setEmissionsController(address _emissionsController) external;
 
     /// @notice Set new governor.
     /// @dev Throws if not called by governor.
@@ -236,25 +232,14 @@ interface IVoter {
     /// @param _bool .
     function whitelistNFT(uint256 _tokenId, bool _bool) external;
 
-    /// @notice Create a new gauge (unpermissioned).
-    /// @dev Governor can create a new gauge for a pool with any address.
-    /// @param _poolFactory .
-    /// @param _poolId .
-    function createGauge(address _poolFactory, uint8 _poolId) external returns (address);
-
-    /// @notice Sets the collateral/borrow reward split for a gauge.
-    /// @dev Only callable by governor. _collateralBps + _borrowBps must equal 10000.
-    /// @param _gauge Address of the gauge to update.
-    /// @param _collateralBps Basis points for collateral rewards.
-    /// @param _borrowBps Basis points for borrow rewards.
-    function setGaugeRewardSplit(address _gauge, uint256 _collateralBps, uint256 _borrowBps) external;
-
-    /// @notice Sets the Merkle root for a gauge's reward distribution.
-    /// @dev Throws if not called by governor.
-    ///      Throws if gauge is not registered.
-    /// @param _gauge The gauge address.
-    /// @param _root  The new Merkle root.
-    function setGaugeMerkleRoot(address _gauge, bytes32 _root) external;
+    /// @notice Create a gauge for a product target (lending pool, vault, RWA token, ...).
+    /// @dev Anyone can create a gauge for a target its product factory lists (IProductFactory.isTarget);
+    ///      the governor can create one for any non-zero target. The gauge type comes from the gauge factory the
+    ///      FactoryRegistry pairs with `_productFactory`.
+    ///      Product-specific gauge settings (merkle roots, reward tracks) are set on the gauge by the governor.
+    /// @param _productFactory Product factory approved in the FactoryRegistry
+    /// @param _id Target id within that product (e.g. lending pool id, or uint160 of a vault / RWA token address)
+    function createGauge(address _productFactory, uint256 _id) external returns (address);
 
     /// @notice Kills a gauge. The gauge will not receive any new emissions and cannot be deposited into.
     ///         Can still withdraw from gauge.
@@ -273,9 +258,9 @@ interface IVoter {
     /// @param _gauges Array of gauges to update emissions for.
     function updateFor(address[] memory _gauges) external;
 
-    /// @dev Update claims to emissions for gauges based on their pool id as stored in Voter.
-    /// @param _start   Starting index of pools.
-    /// @param _end     Ending index of pools.
+    /// @dev Update claims to emissions for gauges based on their target id as stored in Voter.
+    /// @param _start   Starting index of targets.
+    /// @param _end     Ending index of targets.
     function updateFor(uint256 _start, uint256 _end) external;
 
     /// @dev Update claims to emissions for single gauge

@@ -5,12 +5,12 @@ import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ReentrancyGuardTransient} from "@openzeppelin/contracts/utils/ReentrancyGuardTransient.sol";
 import {IVoter} from "../../interfaces/IVoter.sol";
-import {IMinter} from "../../interfaces/IMinter.sol";
+import {IEmissionsController} from "../../interfaces/IEmissionsController.sol";
 import {ISinkGauge} from "../../interfaces/sink/ISinkGauge.sol";
 import {TownsquareTimeLibrary} from "../../libraries/TownsquareTimeLibrary.sol";
 
 /// @title TownSquare Sink Gauge
-/// @notice Sink Gauge contract to send emissions back to minter
+/// @notice Sink Gauge contract to send emissions back to emissionsController
 contract SinkGauge is ISinkGauge, ReentrancyGuardTransient {
     using SafeERC20 for IERC20;
 
@@ -19,7 +19,7 @@ contract SinkGauge is ISinkGauge, ReentrancyGuardTransient {
     /// @inheritdoc ISinkGauge
     address public immutable voter;
     /// @inheritdoc ISinkGauge
-    address public immutable minter;
+    address public immutable emissionsController;
     /// @inheritdoc ISinkGauge
     uint256 public lockedRewards;
     /// @inheritdoc ISinkGauge
@@ -27,8 +27,8 @@ contract SinkGauge is ISinkGauge, ReentrancyGuardTransient {
 
     constructor(address _voter) {
         voter = _voter;
-        minter = IVoter(_voter).minter();
-        rewardToken = address(IMinter(minter).town());
+        emissionsController = IVoter(_voter).emissionsController();
+        rewardToken = address(IEmissionsController(emissionsController).town());
     }
 
     /// @inheritdoc ISinkGauge
@@ -48,9 +48,9 @@ contract SinkGauge is ISinkGauge, ReentrancyGuardTransient {
         uint256 epochStart = TownsquareTimeLibrary.epochStart({timestamp: block.timestamp});
         tokenRewardsPerEpoch[epochStart] = _amount;
 
-        IERC20(rewardToken).safeTransferFrom({from: msg.sender, to: minter, value: _amount});
+        IERC20(rewardToken).safeTransferFrom({from: msg.sender, to: emissionsController, value: _amount});
 
         emit NotifyReward({_from: msg.sender, _amount: _amount});
-        emit ClaimRewards({_from: minter, _amount: _amount});
+        emit ClaimRewards({_from: emissionsController, _amount: _amount});
     }
 }

@@ -5,17 +5,19 @@ import {Test, console} from "forge-std/Test.sol";
 import {DeployProtocol} from "../script/DeployProtocol.s.sol";
 import {TokenMinter} from "../src/TownMinter.sol";
 import {ITokenMinter} from "../src/interfaces/ITokenMinter.sol";
-import {PoolFactory} from "../src/factories/PoolFactory.sol";
+import {LendingProductFactory} from "../src/factories/LendingProductFactory.sol";
+import {AllowlistProductFactory} from "../src/factories/AllowlistProductFactory.sol";
+import {GaugeIds} from "../src/libraries/GaugeIds.sol";
 import {FactoryRegistry} from "../src/factories/FactoryRegistry.sol";
 import {VotingEscrow} from "../src/VotingEscrow.sol";
 import {Voter} from "../src/Voter.sol";
 import {RewardsDistributor} from "../src/RewardsDistributor.sol";
-import {Minter} from "../src/Minter.sol";
+import {EmissionsController} from "../src/EmissionsController.sol";
 import {MockLoanController} from "./mocks/MockLoanController.sol";
 
 /// @dev vm.startBroadcast only re-attributes creates/calls made directly by
 ///      the contract that invoked it. deploy() relies on ambient msg.sender
-///      for authority (e.g. Voter's constructor sets minter = _msgSender()),
+///      for authority (e.g. Voter's constructor sets emissionsController = _msgSender()),
 ///      so broadcasting from the *test* around a cross-contract call into
 ///      deployScript.deploy(...) only covers that one hop — deploy()'s own
 ///      nested `new X(...)` calls still originate from deployScript, not the
@@ -71,14 +73,22 @@ contract DeployProtocolTest is Test {
         DeployProtocol.Deployment memory d = _deploy(cfg);
 
         // --- factory stack ---
-        assertEq(PoolFactory(d.poolFactory).loanController(), address(loanController));
+        assertEq(LendingProductFactory(d.products.lendingProductFactory).loanController(), address(loanController));
 
-        FactoryRegistry registry = FactoryRegistry(d.factoryRegistry);
-        assertEq(registry.fallbackPoolFactory(), d.poolFactory);
-        (address vrf, address gf) = registry.factoriesToPoolFactory(d.poolFactory);
-        assertEq(vrf, d.votingRewardsFactory);
-        assertEq(gf, d.gaugeFactory);
-        assertEq(registry.managedRewardsFactory(), d.managedRewardsFactory);
+        FactoryRegistry registry = FactoryRegistry(d.products.factoryRegistry);
+        assertEq(registry.fallbackProductFactory(), d.products.lendingProductFactory);
+        (address vrf, address gf) = registry.factoriesToProductFactory(d.products.lendingProductFactory);
+        assertEq(vrf, d.products.votingRewardsFactory);
+        assertEq(gf, d.products.lendingGaugeFactory);
+        (vrf, gf) = registry.factoriesToProductFactory(d.products.vaultProductFactory);
+        assertEq(gf, d.products.stakingGaugeFactory);
+        (vrf, gf) = registry.factoriesToProductFactory(d.products.rwaProductFactory);
+        assertEq(gf, d.products.rwaGaugeFactory);
+        assertEq(registry.productFactoriesLength(), 3);
+        assertEq(registry.managedRewardsFactory(), d.products.managedRewardsFactory);
+        assertEq(AllowlistProductFactory(d.products.vaultProductFactory).productType(), GaugeIds.VAULT);
+        assertEq(AllowlistProductFactory(d.products.rwaProductFactory).productType(), GaugeIds.RWA);
+        assertEq(AllowlistProductFactory(d.products.vaultProductFactory).owner(), deployer);
 
         // --- ve / voter / rewards distributor cross-wiring ---
         VotingEscrow ve = VotingEscrow(d.ve);
@@ -88,15 +98,15 @@ contract DeployProtocolTest is Test {
         assertEq(ve.voter(), d.voter);
         assertEq(ve.distributor(), d.rewardsDistributor);
         assertEq(ve.token(), d.town);
-        assertEq(ve.factoryRegistry(), d.factoryRegistry);
+        assertEq(ve.factoryRegistry(), d.products.factoryRegistry);
         assertEq(ve.artProxy(), d.artProxy);
 
         assertEq(voter.ve(), d.ve);
-        assertEq(voter.factoryRegistry(), d.factoryRegistry);
-        assertEq(voter.minter(), d.minter);
+        assertEq(voter.factoryRegistry(), d.products.factoryRegistry);
+        assertEq(voter.emissionsController(), d.emissionsController);
         assertTrue(voter.isWhitelistedToken(d.town));
 
-        assertEq(rd.minter(), d.minter);
+        assertEq(rd.emissionsController(), d.emissionsController);
 
         // --- distribution buckets (fixed 18/15/20/37/9/1% split) ---
         TokenMinter tokenMinter = TokenMinter(d.tokenMinter);
@@ -112,14 +122,14 @@ contract DeployProtocolTest is Test {
         // team (from _baseConfig) is a distinct address from `deployer`.
         DeployProtocol.Deployment memory d = _deploy(_baseConfig());
 
-        Minter minter = Minter(d.minter);
-        assertEq(address(minter.voter()), address(0));
-        assertEq(address(minter.ve()), address(0));
-        assertEq(address(minter.rewardsDistributor()), address(0));
+        EmissionsController emissionsController = EmissionsController(d.emissionsController);
+        assertEq(address(emissionsController.voter()), address(0));
+        assertEq(address(emissionsController.ve()), address(0));
+        assertEq(address(emissionsController.rewardsDistributor()), address(0));
 
         // Deployer-authority wiring must still have gone through.
         assertEq(VotingEscrow(d.ve).voter(), d.voter);
-        assertEq(Voter(d.voter).minter(), d.minter);
+        assertEq(Voter(d.voter).emissionsController(), d.emissionsController);
     }
 
     function test_TeamOnlyWiringRunsWhenTeamIsDeployer() public {
@@ -127,10 +137,10 @@ contract DeployProtocolTest is Test {
         cfg.team = deployer;
         DeployProtocol.Deployment memory d = _deploy(cfg);
 
-        Minter minter = Minter(d.minter);
-        assertEq(address(minter.voter()), d.voter);
-        assertEq(address(minter.ve()), d.ve);
-        assertEq(address(minter.rewardsDistributor()), d.rewardsDistributor);
+        EmissionsController emissionsController = EmissionsController(d.emissionsController);
+        assertEq(address(emissionsController.voter()), d.voter);
+        assertEq(address(emissionsController.ve()), d.ve);
+        assertEq(address(emissionsController.rewardsDistributor()), d.rewardsDistributor);
     }
 
     function test_RevertWhen_TeamIsZeroAddress() public {
@@ -158,11 +168,11 @@ contract DeployProtocolTest is Test {
 
     function test_EmissionAmountIsFixedWhenTeamIsDeployer() public {
         // emissionAmount is a hardcoded literal in deploy(), not configurable
-        // via Config — only set on Minter at all when team == deployer.
+        // via Config — only set on EmissionsController at all when team == deployer.
         DeployProtocol.Config memory cfg = _baseConfig();
         cfg.team = deployer;
         DeployProtocol.Deployment memory d = _deploy(cfg);
-        assertEq(Minter(d.minter).emissions(), EMISSION_AMOUNT);
+        assertEq(EmissionsController(d.emissionsController).emissions(), EMISSION_AMOUNT);
     }
 
     /// @dev The only test that touches vm.setEnv, so there's nothing else in
@@ -177,7 +187,7 @@ contract DeployProtocolTest is Test {
 
         assertTrue(d.voter != address(0));
         assertEq(VotingEscrow(d.ve).voter(), d.voter);
-        assertEq(Voter(d.voter).minter(), d.minter);
-        assertEq(Minter(d.minter).team(), team);
+        assertEq(Voter(d.voter).emissionsController(), d.emissionsController);
+        assertEq(EmissionsController(d.emissionsController).team(), team);
     }
 }

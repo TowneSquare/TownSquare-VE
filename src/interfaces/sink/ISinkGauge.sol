@@ -14,8 +14,8 @@ interface ISinkGauge {
     /// @notice Address of the Voter contract
     function voter() external view returns (address);
 
-    /// @notice Address of the Minter contract
-    function minter() external view returns (address);
+    /// @notice Address of the EmissionsController contract
+    function emissionsController() external view returns (address);
 
     /// @notice Total rewards received (never decremented)
     function lockedRewards() external view returns (uint256);
@@ -29,6 +29,6 @@ interface ISinkGauge {
     /// @notice No-op reward claim — sink gauge does not distribute rewards
     function getReward(address _account) external;
 
-    /// @notice Receives emissions from Voter and forwards them to Minter
+    /// @notice Receives emissions from Voter and forwards them to EmissionsController
     function notifyRewardAmount(uint256 _amount) external;
 }

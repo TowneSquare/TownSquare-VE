@@ -4,26 +4,23 @@ pragma solidity ^0.8.24;
 import {Script, console} from "forge-std/Script.sol";
 
 import {TokenMinter} from "../src/TownMinter.sol";
-import {PoolFactory} from "../src/factories/PoolFactory.sol";
-import {GaugeFactory} from "../src/factories/GaugeFactory.sol";
-import {VotingRewardsFactory} from "../src/factories/VotingRewardsFactory.sol";
-import {ManagedRewardsFactory} from "../src/factories/ManagedRewardsFactory.sol";
-import {FactoryRegistry} from "../src/factories/FactoryRegistry.sol";
 import {VotingEscrow} from "../src/VotingEscrow.sol";
 import {Voter} from "../src/Voter.sol";
 import {RewardsDistributor} from "../src/RewardsDistributor.sol";
-import {Minter} from "../src/Minter.sol";
+import {EmissionsController} from "../src/EmissionsController.sol";
 import {VeArtProxy} from "../src/VeArtProxy.sol";
+import {ProductStackDeployer} from "./base/ProductStackDeployer.sol";
 
 /// @notice Deploys the full TownSq vote-escrow protocol: token + initial
-///         distribution, the factory stack, ve, Voter, rewards distributor,
-///         and epoch minter — then wires them together.
+///         distribution, the product / gauge factory stack (lending, vault and RWA,
+///         see ProductStackDeployer), ve, Voter, rewards distributor,
+///         and epoch emissionsController — then wires them together.
 ///
 /// Required env vars:
 ///   PRIVATE_KEY        deployer key (broadcaster)
 ///   CCIP_ADMIN         address granted DEFAULT_ADMIN_ROLE on TOWN
-///   TEAM               team address for TokenMinter/Minter (onlyTeam gate)
-///   LOAN_CONTROLLER    pre-existing ILoanController used by PoolFactory
+///   TEAM               team address for TokenMinter/EmissionsController (onlyTeam gate)
+///   LOAN_CONTROLLER    pre-existing ILoanController used by LendingProductFactory
 ///
 /// The initial distribution split (INVESTOR_BPS/TEAM_BPS/FOUNDATION_BPS/
 /// COMMUNITY_BPS/ECOSYSTEM_BPS/LIQUIDITY_BPS below) is fixed in-contract
@@ -32,7 +29,7 @@ import {VeArtProxy} from "../src/VeArtProxy.sol";
 /// No ERC-2771 trusted forwarder is deployed/wired up yet — Voter and
 /// VotingEscrow are both constructed with forwarder = address(0). Revisit
 /// if/when meta-tx support is actually needed.
-contract DeployProtocol is Script {
+contract DeployProtocol is ProductStackDeployer {
     // ── Allocation (must sum to 10_000 bps = 100%) ──────────────────────────
     uint256 constant INVESTOR_BPS = 1800; // 18%
     uint256 constant TEAM_BPS = 1500; // 15%
@@ -51,15 +48,11 @@ contract DeployProtocol is Script {
     struct Deployment {
         address tokenMinter;
         address town;
-        address poolFactory;
-        address gaugeFactory;
-        address votingRewardsFactory;
-        address managedRewardsFactory;
-        address factoryRegistry;
+        ProductStack products;
         address ve;
         address voter;
         address rewardsDistributor;
-        address minter;
+        address emissionsController;
         address artProxy;
     }
 
@@ -88,35 +81,29 @@ contract DeployProtocol is Script {
         address town;
         (tokenMinter, town) = _deployTokenMinter(cfg);
 
-        PoolFactory poolFactory;
-        GaugeFactory gaugeFactory;
-        VotingRewardsFactory votingRewardsFactory;
-        ManagedRewardsFactory managedRewardsFactory;
-        FactoryRegistry factoryRegistry;
-        (poolFactory, gaugeFactory, votingRewardsFactory, managedRewardsFactory, factoryRegistry) =
-            _deployFactoryStack(cfg.loanController);
+        // the deployer owns the VAULT / RWA allowlists, like it owns the FactoryRegistry
+        ProductStack memory products = _deployProductStack(cfg.loanController, deployer);
 
         VotingEscrow ve;
         Voter voter;
         RewardsDistributor rewardsDistributor;
-        Minter minter;
+        EmissionsController emissionsController;
         VeArtProxy artProxy;
-        (ve, voter, rewardsDistributor, minter, artProxy) = _deployVeStack(town, address(factoryRegistry), cfg.team);
+        (ve, voter, rewardsDistributor, emissionsController, artProxy) =
+            _deployVeStack(town, products.factoryRegistry, cfg.team);
 
-        _configureDeployment(ve, voter, rewardsDistributor, minter, artProxy, town, 10000 ether, cfg.team, deployer);
+        _configureDeployment(
+            ve, voter, rewardsDistributor, emissionsController, artProxy, town, 10000 ether, cfg.team, deployer
+        );
 
         d = Deployment({
             tokenMinter: address(tokenMinter),
             town: town,
-            poolFactory: address(poolFactory),
-            gaugeFactory: address(gaugeFactory),
-            votingRewardsFactory: address(votingRewardsFactory),
-            managedRewardsFactory: address(managedRewardsFactory),
-            factoryRegistry: address(factoryRegistry),
+            products: products,
             ve: address(ve),
             voter: address(voter),
             rewardsDistributor: address(rewardsDistributor),
-            minter: address(minter),
+            emissionsController: address(emissionsController),
             artProxy: address(artProxy)
         });
     }
@@ -136,39 +123,20 @@ contract DeployProtocol is Script {
         town = address(tokenMinter.town());
     }
 
-    function _deployFactoryStack(address loanController)
-        internal
-        returns (
-            PoolFactory poolFactory,
-            GaugeFactory gaugeFactory,
-            VotingRewardsFactory votingRewardsFactory,
-            ManagedRewardsFactory managedRewardsFactory,
-            FactoryRegistry factoryRegistry
-        )
-    {
-        poolFactory = new PoolFactory(loanController);
-        gaugeFactory = new GaugeFactory();
-        votingRewardsFactory = new VotingRewardsFactory();
-        managedRewardsFactory = new ManagedRewardsFactory();
-        factoryRegistry = new FactoryRegistry(
-            address(poolFactory), address(votingRewardsFactory), address(gaugeFactory), address(managedRewardsFactory)
-        );
-    }
-
     function _deployVeStack(address town, address factoryRegistry, address team)
         internal
         returns (
             VotingEscrow ve,
             Voter voter,
             RewardsDistributor rewardsDistributor,
-            Minter minter,
+            EmissionsController emissionsController,
             VeArtProxy artProxy
         )
     {
         ve = new VotingEscrow(address(0), town, factoryRegistry);
         voter = new Voter(address(0), address(ve), factoryRegistry);
         rewardsDistributor = new RewardsDistributor(address(ve));
-        minter = new Minter(town, team);
+        emissionsController = new EmissionsController(town, team);
         artProxy = new VeArtProxy(address(ve));
     }
 
@@ -176,7 +144,7 @@ contract DeployProtocol is Script {
         VotingEscrow ve,
         Voter voter,
         RewardsDistributor rewardsDistributor,
-        Minter minter,
+        EmissionsController emissionsController,
         VeArtProxy artProxy,
         address town,
         uint256 emissionAmount,
@@ -188,47 +156,51 @@ contract DeployProtocol is Script {
 
         address[] memory initialWhitelist = new address[](1);
         initialWhitelist[0] = town;
-        voter.initialize(initialWhitelist, address(minter));
+        voter.initialize(initialWhitelist, address(emissionsController));
 
-        rewardsDistributor.setMinter(address(minter));
+        rewardsDistributor.setEmissionsController(address(emissionsController));
 
         if (team == deployer) {
-            minter.setVoter(address(voter));
-            minter.setVe(address(ve));
-            minter.setRewardsDistributor(address(rewardsDistributor));
-            minter.setEmissionAmount(emissionAmount);
+            emissionsController.setVoter(address(voter));
+            emissionsController.setVe(address(ve));
+            emissionsController.setRewardsDistributor(address(rewardsDistributor));
+            emissionsController.setEmissionAmount(emissionAmount);
         }
     }
 
     function _logDeployment(Deployment memory d, address team, address deployer) internal view {
         console.log("TokenMinter          deployed at:", d.tokenMinter);
         console.log("TOWN                 deployed at:", d.town);
-        console.log("PoolFactory          deployed at:", d.poolFactory);
-        console.log("GaugeFactory         deployed at:", d.gaugeFactory);
-        console.log("VotingRewardsFactory deployed at:", d.votingRewardsFactory);
-        console.log("ManagedRewardsFactory deployed at:", d.managedRewardsFactory);
-        console.log("FactoryRegistry      deployed at:", d.factoryRegistry);
+        console.log("FactoryRegistry      deployed at:", d.products.factoryRegistry);
+        console.log("VotingRewardsFactory deployed at:", d.products.votingRewardsFactory);
+        console.log("ManagedRewardsFactory deployed at:", d.products.managedRewardsFactory);
+        console.log("LendingProductFactory deployed at:", d.products.lendingProductFactory);
+        console.log("  MerkleGaugeFactory (lending) at:", d.products.lendingGaugeFactory);
+        console.log("VaultProductFactory  deployed at:", d.products.vaultProductFactory);
+        console.log("  StakingGaugeFactory (vault)  at:", d.products.stakingGaugeFactory);
+        console.log("RwaProductFactory    deployed at:", d.products.rwaProductFactory);
+        console.log("  MerkleGaugeFactory (RWA)     at:", d.products.rwaGaugeFactory);
         console.log("VotingEscrow         deployed at:", d.ve);
         console.log("Voter                deployed at:", d.voter);
         console.log("RewardsDistributor   deployed at:", d.rewardsDistributor);
-        console.log("Minter               deployed at:", d.minter);
+        console.log("EmissionsController               deployed at:", d.emissionsController);
         console.log("VeArtProxy           deployed at:", d.artProxy);
 
         if (team != deployer) {
             console.log("\nTEAM (%s) != deployer -- run these from the team wallet:", team);
-            console.log("  minter.setVoter(%s)", d.voter);
-            console.log("  minter.setVe(%s)", d.ve);
-            console.log("  minter.setRewardsDistributor(%s)", d.rewardsDistributor);
-            console.log("  minter.setEmissionAmount(<amount>)");
+            console.log("  emissionsController.setVoter(%s)", d.voter);
+            console.log("  emissionsController.setVe(%s)", d.ve);
+            console.log("  emissionsController.setRewardsDistributor(%s)", d.rewardsDistributor);
+            console.log("  emissionsController.setEmissionAmount(<amount>)");
         }
 
-        console.log("\nRemember to fund the Minter with TOWN before the first updatePeriod(), e.g.:");
-        console.log("  tokenMinter.distribute(Distribution.ECOSYSTEM, <amount>, %s)", d.minter);
+        console.log("\nRemember to fund the EmissionsController with TOWN before the first updatePeriod(), e.g.:");
+        console.log("  tokenMinter.distribute(Distribution.ECOSYSTEM, <amount>, %s)", d.emissionsController);
     }
 }
 
 // forge script script/DeployProtocol.s.sol \
-//   --rpc-url https://monad-testnet.g.alchemy.com/v2/MXFViRBG5gYeZUI8VB8KpnmkZVLjgm1w \
+//   --rpc-url $MONAD_RPC_URL \
 //   --broadcast \
 //   --verify \
 //   --verifier sourcify \
@@ -246,5 +218,5 @@ contract DeployProtocol is Script {
 //   VotingEscrow         deployed at: 0x0ecFFa9E0Fe0FBFA70FBA70384569538c6EFD6c1
 //   Voter                deployed at: 0x4Ee4E5652D8AB507d525809461A7F9209e5B6335
 //   RewardsDistributor   deployed at: 0xCE78483bb5eafd98Db39880ECae1d6e43bdD177b
-//   Minter               deployed at: 0x91a8b706f05E340A763fd1420B785a9C2FA72bA4
+//   EmissionsController               deployed at: 0x91a8b706f05E340A763fd1420B785a9C2FA72bA4
 //   VeArtProxy           deployed at: 0xB9e70C23b60C18609f9e02eFAb08360995cAB784

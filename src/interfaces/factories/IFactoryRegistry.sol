@@ -1,67 +1,63 @@
 // SPDX-License-Identifier: MIT
 pragma solidity ^0.8.24;
 
+/// @notice Registry of the product types that can receive gauges. Each product type is a "path": a product factory
+///         (IProductFactory: which targets exist) paired with the VotingRewardsFactory and gauge factory Voter uses
+///         when it creates a gauge for one of its targets.
 interface IFactoryRegistry {
     error FallbackFactory();
-    error InvalidFactoriesToPoolFactory();
+    error InvalidFactoriesToProductFactory();
     error PathAlreadyApproved();
     error PathNotApproved();
     error SameAddress();
     error ZeroAddress();
 
-    event Approve(address indexed poolFactory, address indexed votingRewardsFactory, address indexed gaugeFactory);
-    event Unapprove(address indexed poolFactory, address indexed votingRewardsFactory, address indexed gaugeFactory);
+    event Approve(address indexed productFactory, address indexed votingRewardsFactory, address indexed gaugeFactory);
+    event Unapprove(address indexed productFactory, address indexed votingRewardsFactory, address indexed gaugeFactory);
     event SetManagedRewardsFactory(address indexed _newRewardsFactory);
 
-    /// @notice Approve a set of factories used in TownSquare Protocol.
-    ///         Router.sol is able to swap any poolFactories currently approved.
-    ///         Cannot approve address(0) factories.
-    ///         Cannot aprove path that is already approved.
-    ///         Each poolFactory has one unique set and maintains state.  In the case a poolFactory is unapproved
-    ///             and then re-approved, the same set of factories must be used.  In other words, you cannot overwrite
-    ///             the factories tied to a poolFactory address.
-    ///         VotingRewardsFactories and GaugeFactories may use the same address across multiple poolFactories.
+    /// @notice Approve a product type: Voter can then create gauges for the product factory's targets.
+    ///         Cannot approve address(0) factories or a path that is already approved.
+    ///         A product factory is tied to its votingRewardsFactory / gaugeFactory forever: if it is unapproved and
+    ///         later re-approved, the same pair must be used, so existing gauges stay consistent with Voter state.
+    ///         The same votingRewardsFactory / gaugeFactory may serve several product factories.
     /// @dev Callable by onlyOwner
-    /// @param poolFactory .
-    /// @param votingRewardsFactory .
-    /// @param gaugeFactory .
-    function approve(address poolFactory, address votingRewardsFactory, address gaugeFactory) external;
+    /// @param productFactory IProductFactory describing the product's targets
+    /// @param votingRewardsFactory Factory for the voter incentive rewards of each new gauge
+    /// @param gaugeFactory Factory deciding the gauge type (e.g. MerkleGaugeFactory, StakingGaugeFactory)
+    function approve(address productFactory, address votingRewardsFactory, address gaugeFactory) external;
 
-    /// @notice Unapprove a set of factories used in TownSquare Protocol.
-    ///         While a poolFactory is unapproved, Router.sol cannot swap with pools made from the corresponding factory
-    ///         Can only unapprove an approved path.
-    ///         Cannot unapprove the fallback path (core v2 factories).
+    /// @notice Unapprove a product type: no new gauges can be created for it. Existing gauges keep working.
+    ///         Can only unapprove an approved path, and never the fallback path.
     /// @dev Callable by onlyOwner
-    /// @param poolFactory .
-    function unapprove(address poolFactory) external;
+    /// @param productFactory Product factory to unapprove
+    function unapprove(address productFactory) external;
+
+    /// @notice Product factory approved at deployment that can never be unapproved
+    function fallbackProductFactory() external view returns (address);
 
     /// @notice Factory to create free and locked rewards for a managed veNFT
     function managedRewardsFactory() external view returns (address);
 
-    /// @notice Set the rewards factory address
+    /// @notice Set the managed rewards factory address
     /// @dev Callable by onlyOwner
     /// @param _newManagedRewardsFactory address of new managedRewardsFactory
     function setManagedRewardsFactory(address _newManagedRewardsFactory) external;
 
-    /// @notice Get the factories correlated to a poolFactory.
-    ///         Once set, this can never be modified.
-    ///         Returns the correlated factories even after an approved poolFactory is unapproved.
-    function factoriesToPoolFactory(address poolFactory)
+    /// @notice The votingRewardsFactory and gaugeFactory tied to `productFactory`.
+    ///         Once set this never changes, and it is still returned after the product factory is unapproved.
+    function factoriesToProductFactory(address productFactory)
         external
         view
         returns (address votingRewardsFactory, address gaugeFactory);
 
-    /// @notice Get all PoolFactories approved by the registry
-    /// @dev The same PoolFactory address cannot be used twice
-    /// @return Array of PoolFactory addresses
-    function poolFactories() external view returns (address[] memory);
+    /// @notice All currently approved product factories
+    function productFactories() external view returns (address[] memory);
 
-    /// @notice Check if a PoolFactory is approved within the factory registry.  Router uses this method to
-    ///         ensure a pool swapped from is approved.
-    /// @param poolFactory .
-    /// @return True if PoolFactory is approved, else false
-    function isPoolFactoryApproved(address poolFactory) external view returns (bool);
+    /// @notice Whether `productFactory` is currently approved. Voter requires this to create a gauge.
+    /// @param productFactory Product factory to check
+    function isProductFactoryApproved(address productFactory) external view returns (bool);
 
-    /// @notice Get the length of the poolFactories array
-    function poolFactoriesLength() external view returns (uint256);
+    /// @notice Number of currently approved product factories
+    function productFactoriesLength() external view returns (uint256);
 }

@@ -6,7 +6,7 @@ import {IVoter} from "./IVoter.sol";
 import {IVotingEscrow} from "./IVotingEscrow.sol";
 import {IRewardsDistributor} from "./IRewardsDistributor.sol";
 
-interface IMinter {
+interface IEmissionsController {
     error NotTeam();
     error ZeroAddress();
     error ZeroAmount();

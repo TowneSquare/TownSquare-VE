@@ -431,10 +431,12 @@ contract VeArtProxy is IVeArtProxy {
                 toString(linecfg.offsetDashSum),
                 ";",
                 " stroke: ",
-                linecfg.color,
+                // palette entries are 7-char hex colors in bytes8 and thicknesses are 1 char in bytes2: emit only the
+                // meaningful bytes, otherwise the zero padding writes NUL characters that make the SVG invalid XML
+                bytes7(linecfg.color),
                 ";",
                 " stroke-width:",
-                lineThickness[linecfg.stroke],
+                bytes1(lineThickness[linecfg.stroke]),
                 "%",
                 ';" pathLength="',
                 toString(linecfg.pathLength),

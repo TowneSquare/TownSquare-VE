@@ -7,7 +7,7 @@ interface IRewardsDistributor {
     event CheckpointToken(uint256 time, uint256 tokens);
     event Claimed(uint256 indexed tokenId, uint256 indexed epochStart, uint256 indexed epochEnd, uint256 amount);
 
-    error NotMinter();
+    error NotEmissionsController();
     error NotManagedOrNormalNFT();
     error UpdatePeriod();
     error ZeroAddress();
@@ -18,7 +18,7 @@ interface IRewardsDistributor {
     /// @notice Timestamp of most recent claim of tokenId
     function timeCursorOf(uint256 tokenId) external view returns (uint256);
 
-    /// @notice The last timestamp Minter has called checkpointToken()
+    /// @notice The last timestamp EmissionsController has called checkpointToken()
     function lastTokenTime() external view returns (uint256);
 
     /// @notice Interface of VotingEscrow.sol
@@ -27,14 +27,14 @@ interface IRewardsDistributor {
     /// @notice Address of token used for distributions (TOWN)
     function token() external view returns (address);
 
-    /// @notice Address of Minter.sol
+    /// @notice Address of EmissionsController.sol
     ///         Authorized caller of checkpointToken()
-    function minter() external view returns (address);
+    function emissionsController() external view returns (address);
 
     /// @notice Amount of token in contract when checkpointToken() was last called
     function tokenLastBalance() external view returns (uint256);
 
-    /// @notice Called by Minter to notify Distributor of rebases
+    /// @notice Called by EmissionsController to notify Distributor of rebases
     function checkpointToken() external;
 
     /// @notice Returns the amount of rebases claimable for a given token ID
@@ -45,18 +45,18 @@ interface IRewardsDistributor {
 
     /// @notice Claims rebases for a given token ID
     /// @dev Allows claiming of rebases up to 50 epochs old
-    ///      `Minter.updatePeriod()` must be called before claiming
+    ///      `EmissionsController.updatePeriod()` must be called before claiming
     /// @param tokenId The token ID to claim for
     /// @return The amount of rebases claimed
     function claim(uint256 tokenId) external returns (uint256);
 
     /// @notice Claims rebases for a list of token IDs
-    /// @dev    `Minter.updatePeriod()` must be called before claiming
+    /// @dev    `EmissionsController.updatePeriod()` must be called before claiming
     /// @param tokenIds The token IDs to claim for
     /// @return Whether or not the claim succeeded
     function claimMany(uint256[] calldata tokenIds) external returns (bool);
 
-    /// @notice Used to set minter once on initialization
-    /// @dev Callable once by Minter only, Minter is immutable
-    function setMinter(address _minter) external;
+    /// @notice Used to set emissionsController once on initialization
+    /// @dev Callable once by EmissionsController only, EmissionsController is immutable
+    function setEmissionsController(address _emissionsController) external;
 }

@@ -6,25 +6,25 @@ import {Script, console} from "forge-std/Script.sol";
 import {VotingEscrow} from "../src/VotingEscrow.sol";
 import {Voter} from "../src/Voter.sol";
 import {VeArtProxy} from "../src/VeArtProxy.sol";
-import {Minter} from "../src/Minter.sol";
+import {EmissionsController} from "../src/EmissionsController.sol";
 import {RewardsDistributor} from "../src/RewardsDistributor.sol";
 
 /// @notice Redeploys VotingEscrow, Voter, VeArtProxy, and RewardsDistributor
-///         against an existing token + factory stack, then rewires Minter to
+///         against an existing token + factory stack, then rewires EmissionsController to
 ///         point at all new contracts.
 ///
 /// NOTE: RewardsDistributor.ve is immutable — the old distributor cannot be
 ///       reused with a new VotingEscrow, so a fresh one is always deployed.
 ///
 /// Required env vars:
-///   PRIVATE_KEY      deployer key (must be team on Minter)
+///   PRIVATE_KEY      deployer key (must be team on EmissionsController)
 ///   FORWARDER        trusted forwarder address (optional, defaults to address(0))
 ///   WHITELIST_TOKEN  token to whitelist in Voter (optional, defaults to TOWN)
 contract RedeployVeAndVoter is Script {
     // ── Existing protocol addresses ──────────────────────────────────────────
     address constant TOWN = 0xf3b74999EC39959132F20be641fBeb1941B13A22;
     address constant FACTORY_REGISTRY = 0xc96449BF5C35915B0871140C023Ab788c84F676D;
-    address constant MINTER = 0xd0E5FCb608774976699d4A37205AEeEccC9A2b17;
+    address constant EMISSIONS_CONTROLLER = 0xd0E5FCb608774976699d4A37205AEeEccC9A2b17;
 
     struct Deployment {
         address ve;
@@ -75,15 +75,15 @@ contract RedeployVeAndVoter is Script {
         // Wire Voter
         address[] memory whitelist = new address[](1);
         whitelist[0] = whitelistToken;
-        voter.initialize(whitelist, MINTER);
+        voter.initialize(whitelist, EMISSIONS_CONTROLLER);
 
-        // Wire Minter to new VE, Voter, and RewardsDistributor
-        Minter(MINTER).setVe(address(ve));
-        Minter(MINTER).setVoter(address(voter));
-        Minter(MINTER).setRewardsDistributor(address(rewardsDist));
+        // Wire EmissionsController to new VE, Voter, and RewardsDistributor
+        EmissionsController(EMISSIONS_CONTROLLER).setVe(address(ve));
+        EmissionsController(EMISSIONS_CONTROLLER).setVoter(address(voter));
+        EmissionsController(EMISSIONS_CONTROLLER).setRewardsDistributor(address(rewardsDist));
 
-        // Wire RewardsDistributor minter reference
-        rewardsDist.setMinter(MINTER);
+        // Wire RewardsDistributor emissionsController reference
+        rewardsDist.setEmissionsController(EMISSIONS_CONTROLLER);
     }
 
     function _log(Deployment memory d) internal view {
@@ -92,8 +92,8 @@ contract RedeployVeAndVoter is Script {
         console.log("VeArtProxy         deployed at:", d.artProxy);
         console.log("RewardsDistributor deployed at:", d.rewardsDistributor);
         console.log("");
-        console.log("Minter.ve                  ->", d.ve);
-        console.log("Minter.voter               ->", d.voter);
-        console.log("Minter.rewardsDistributor  ->", d.rewardsDistributor);
+        console.log("EmissionsController.ve                  ->", d.ve);
+        console.log("EmissionsController.voter               ->", d.voter);
+        console.log("EmissionsController.rewardsDistributor  ->", d.rewardsDistributor);
     }
 }

@@ -2,7 +2,7 @@
 pragma solidity ^0.8.24;
 
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
-import {IMinter} from "./interfaces/IMinter.sol";
+import {IEmissionsController} from "./interfaces/IEmissionsController.sol";
 import {IRewardsDistributor} from "./interfaces/IRewardsDistributor.sol";
 import {ITown} from "./interfaces/ITown.sol";
 import {IVoter} from "./interfaces/IVoter.sol";
@@ -11,10 +11,10 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Constants} from "./libraries/Constants.sol";
 
-/// @title Minter
+/// @title EmissionsController
 /// @notice Processes epoch emissions and ve rebases for TownSq.
 ///         Holds a token balance funded at deployment; no new tokens are minted.
-contract Minter is IMinter {
+contract EmissionsController is IEmissionsController {
     using SafeERC20 for ITown;
     using SafeERC20 for IERC20;
     using Math for uint256;
@@ -75,12 +75,12 @@ contract Minter is IMinter {
         rewardsDistributor = IRewardsDistributor(_rewardsDistributor);
     }
 
-    function migrateToNewMinter(address _newMinter) external onlyTeam {
-        if (_newMinter == address(0)) revert ZeroAddress();
-        voter.setMinter(_newMinter);
-        rewardsDistributor.setMinter(_newMinter);
+    function migrateToNewEmissionsController(address _newEmissionsController) external onlyTeam {
+        if (_newEmissionsController == address(0)) revert ZeroAddress();
+        voter.setEmissionsController(_newEmissionsController);
+        rewardsDistributor.setEmissionsController(_newEmissionsController);
         uint256 balance = town.balanceOf(address(this));
-        if (balance > 0) town.safeTransfer(_newMinter, balance);
+        if (balance > 0) town.safeTransfer(_newEmissionsController, balance);
     }
 
     function recoverToken(address _token, uint256 _amount) external onlyTeam {
@@ -127,7 +127,7 @@ contract Minter is IMinter {
         return (((((_minted * _veTotal) / _townTotal) * _veTotal) / _townTotal) * _veTotal) / _townTotal / 2;
     }
 
-    /// @inheritdoc IMinter
+    /// @inheritdoc IEmissionsController
     function updatePeriod() external returns (uint256 _period) {
         _period = activePeriod;
         if (block.timestamp >= _period + Constants.EPOCH) {

@@ -2,7 +2,8 @@
 pragma solidity ^0.8.24;
 
 import {Script, console} from "forge-std/Script.sol";
-import {Gauge} from "../src/gauges/Gauge.sol";
+import {MerkleGauge} from "../src/gauges/MerkleGauge.sol";
+import {GaugeIds} from "../src/libraries/GaugeIds.sol";
 import {MockVoter} from "../test/mocks/MockVoter.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 
@@ -25,8 +26,13 @@ contract DeployGauge is Script {
         //     1000 ether
         // );
 
-        // Deploy TownSqGauge with MockVoter as the voter address.
-        Gauge gauge = new Gauge(rewardToken, address(mockVoter));
+        // Deploy a lending-style MerkleGauge with MockVoter as voter (and governor, via MockVoter.governor()).
+        bytes32[] memory ids = new bytes32[](2);
+        uint256[] memory bps = new uint256[](2);
+        (ids[0], bps[0]) = (GaugeIds.COLLATERAL, 4_000);
+        (ids[1], bps[1]) = (GaugeIds.BORROW, 6_000);
+        address target = vm.envOr("GAUGE_TARGET", rewardToken); // lending pool the gauge rewards
+        MerkleGauge gauge = new MerkleGauge(address(mockVoter), rewardToken, target, ids, bps);
 
         // gauge.setTotalCollateral(2000 ether);
 

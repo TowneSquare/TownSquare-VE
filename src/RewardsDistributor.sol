@@ -3,7 +3,7 @@ pragma solidity ^0.8.24;
 
 import {IRewardsDistributor} from "./interfaces/IRewardsDistributor.sol";
 import {IVotingEscrow} from "./interfaces/IVotingEscrow.sol";
-import {IMinter} from "./interfaces/IMinter.sol";
+import {IEmissionsController} from "./interfaces/IEmissionsController.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {SafeERC20} from "@openzeppelin/contracts/token/ERC20/utils/SafeERC20.sol";
 import {Constants} from "./libraries/Constants.sol";
@@ -30,7 +30,7 @@ contract RewardsDistributor is IRewardsDistributor {
     /// @inheritdoc IRewardsDistributor
     address public token;
     /// @inheritdoc IRewardsDistributor
-    address public minter;
+    address public emissionsController;
     /// @inheritdoc IRewardsDistributor
     uint256 public tokenLastBalance;
 
@@ -41,7 +41,7 @@ contract RewardsDistributor is IRewardsDistributor {
         ve = IVotingEscrow(_ve);
         address _token = ve.token();
         token = _token;
-        minter = msg.sender;
+        emissionsController = msg.sender;
         IERC20(_token).safeIncreaseAllowance(_ve, type(uint256).max);
     }
 
@@ -81,7 +81,7 @@ contract RewardsDistributor is IRewardsDistributor {
 
     /// @inheritdoc IRewardsDistributor
     function checkpointToken() external {
-        if (msg.sender != minter) revert NotMinter();
+        if (msg.sender != emissionsController) revert NotEmissionsController();
         _checkpointToken();
     }
 
@@ -138,7 +138,7 @@ contract RewardsDistributor is IRewardsDistributor {
     /// @inheritdoc IRewardsDistributor
     function claim(uint256 _tokenId) external returns (uint256) {
         uint256 currentEpochStart = (block.timestamp / Constants.EPOCH) * Constants.EPOCH;
-        if (IMinter(minter).activePeriod() < currentEpochStart) {
+        if (IEmissionsController(emissionsController).activePeriod() < currentEpochStart) {
             revert UpdatePeriod();
         }
         if (ve.escrowType(_tokenId) == IVotingEscrow.EscrowType.LOCKED) {
@@ -163,7 +163,7 @@ contract RewardsDistributor is IRewardsDistributor {
     /// @inheritdoc IRewardsDistributor
     function claimMany(uint256[] calldata _tokenIds) external returns (bool) {
         uint256 currentEpochStart = (block.timestamp / Constants.EPOCH) * Constants.EPOCH;
-        if (IMinter(minter).activePeriod() < currentEpochStart) {
+        if (IEmissionsController(emissionsController).activePeriod() < currentEpochStart) {
             revert UpdatePeriod();
         }
         uint256 _timestamp = block.timestamp;
@@ -197,9 +197,9 @@ contract RewardsDistributor is IRewardsDistributor {
     }
 
     /// @inheritdoc IRewardsDistributor
-    function setMinter(address _minter) external {
-        if (msg.sender != minter) revert NotMinter();
-        if (_minter == address(0)) revert ZeroAddress();
-        minter = _minter;
+    function setEmissionsController(address _emissionsController) external {
+        if (msg.sender != emissionsController) revert NotEmissionsController();
+        if (_emissionsController == address(0)) revert ZeroAddress();
+        emissionsController = _emissionsController;
     }
 }

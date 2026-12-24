@@ -7,72 +7,77 @@ import {EnumerableSet} from "@openzeppelin/contracts/utils/structs/EnumerableSet
 
 /// @title TownSquare Factory Registry
 /// @author Carter Carlson (@pegahcarter)
-/// @notice TownSquare Factory Registry to swap and create gauges
+/// @notice Registry of the product types Voter can create gauges for. See IFactoryRegistry.
 contract FactoryRegistry is IFactoryRegistry, Ownable {
     using EnumerableSet for EnumerableSet.AddressSet;
 
     /// @dev factory to create free and locked rewards for a managed veNFT
     address private _managedRewardsFactory;
 
-    /// @dev TownSquare protocol will always have a usable poolFactory, votingRewardsFactory, and gaugeFactory.  The votingRewardsFactory
-    // and gaugeFactory are defined to the poolFactory which can never be removed
-    address public immutable fallbackPoolFactory;
+    /// @inheritdoc IFactoryRegistry
+    /// @dev Guarantees at least one usable product type: its path can never be unapproved
+    address public immutable fallbackProductFactory;
 
-    /// @dev Array of poolFactories used to create a gauge and votingRewards
-    EnumerableSet.AddressSet private _poolFactories;
+    /// @dev Currently approved product factories
+    EnumerableSet.AddressSet private _productFactories;
 
-    struct FactoriesToPoolFactory {
+    struct FactoriesToProductFactory {
         address votingRewardsFactory;
         address gaugeFactory;
     }
 
-    /// @dev the factories linked to the poolFactory
-    mapping(address => FactoriesToPoolFactory) private _factoriesToPoolsFactory;
+    /// @dev Factories permanently tied to each product factory, kept after unapproval
+    mapping(address productFactory => FactoriesToProductFactory factories) private _factoriesToProductFactory;
 
+    /// @param _fallbackProductFactory Product factory (IProductFactory) approved permanently: it can never be unapproved
+    /// @param _fallbackVotingRewardsFactory VotingRewardsFactory used for the fallback product's gauges
+    /// @param _fallbackGaugeFactory Gauge factory used for the fallback product's gauges
+    /// @param _initialManagedRewardsFactory Factory VotingEscrow uses to create managed veNFT rewards
     constructor(
-        address _fallbackPoolFactory,
+        address _fallbackProductFactory,
         address _fallbackVotingRewardsFactory,
         address _fallbackGaugeFactory,
-        address _newManagedRewardsFactory
+        address _initialManagedRewardsFactory
     ) Ownable(msg.sender) {
-        fallbackPoolFactory = _fallbackPoolFactory;
+        fallbackProductFactory = _fallbackProductFactory;
 
-        approve(_fallbackPoolFactory, _fallbackVotingRewardsFactory, _fallbackGaugeFactory);
-        setManagedRewardsFactory(_newManagedRewardsFactory);
+        approve(_fallbackProductFactory, _fallbackVotingRewardsFactory, _fallbackGaugeFactory);
+        setManagedRewardsFactory(_initialManagedRewardsFactory);
     }
 
     /// @inheritdoc IFactoryRegistry
-    function approve(address poolFactory, address votingRewardsFactory, address gaugeFactory) public onlyOwner {
-        if (poolFactory == address(0) || votingRewardsFactory == address(0) || gaugeFactory == address(0)) {
+    function approve(address productFactory, address votingRewardsFactory, address gaugeFactory) public onlyOwner {
+        if (productFactory == address(0) || votingRewardsFactory == address(0) || gaugeFactory == address(0)) {
             revert ZeroAddress();
         }
-        if (_poolFactories.contains(poolFactory)) revert PathAlreadyApproved();
+        if (_productFactories.contains(productFactory)) revert PathAlreadyApproved();
 
-        FactoriesToPoolFactory memory usedFactories = _factoriesToPoolsFactory[poolFactory];
+        FactoriesToProductFactory memory usedFactories = _factoriesToProductFactory[productFactory];
 
-        // If the poolFactory *has not* been approved before, can approve any gauge/votingRewards factory
+        // If the productFactory *has not* been approved before, can approve any gauge/votingRewards factory
         // Only one check is sufficient
         if (usedFactories.votingRewardsFactory == address(0)) {
-            _factoriesToPoolsFactory[poolFactory] = FactoriesToPoolFactory(votingRewardsFactory, gaugeFactory);
+            _factoriesToProductFactory[productFactory] =
+                FactoriesToProductFactory({votingRewardsFactory: votingRewardsFactory, gaugeFactory: gaugeFactory});
         } else {
-            // If the poolFactory *has* been approved before, can only approve the same used gauge/votingRewards factory to
+            // If the productFactory *has* been approved before, can only approve the same used gauge/votingRewards factory to
             //     to maintain state within Voter
             if (
                 votingRewardsFactory != usedFactories.votingRewardsFactory || gaugeFactory != usedFactories.gaugeFactory
-            ) revert InvalidFactoriesToPoolFactory();
+            ) revert InvalidFactoriesToProductFactory();
         }
 
-        _poolFactories.add(poolFactory);
-        emit Approve(poolFactory, votingRewardsFactory, gaugeFactory);
+        _productFactories.add(productFactory);
+        emit Approve(productFactory, votingRewardsFactory, gaugeFactory);
     }
 
     /// @inheritdoc IFactoryRegistry
-    function unapprove(address poolFactory) external onlyOwner {
-        if (poolFactory == fallbackPoolFactory) revert FallbackFactory();
-        if (!_poolFactories.contains(poolFactory)) revert PathNotApproved();
-        _poolFactories.remove(poolFactory);
-        (address votingRewardsFactory, address gaugeFactory) = factoriesToPoolFactory(poolFactory);
-        emit Unapprove(poolFactory, votingRewardsFactory, gaugeFactory);
+    function unapprove(address productFactory) external onlyOwner {
+        if (productFactory == fallbackProductFactory) revert FallbackFactory();
+        if (!_productFactories.contains(productFactory)) revert PathNotApproved();
+        _productFactories.remove(productFactory);
+        (address votingRewardsFactory, address gaugeFactory) = factoriesToProductFactory(productFactory);
+        emit Unapprove(productFactory, votingRewardsFactory, gaugeFactory);
     }
 
     /// @inheritdoc IFactoryRegistry
@@ -89,28 +94,28 @@ contract FactoryRegistry is IFactoryRegistry, Ownable {
     }
 
     /// @inheritdoc IFactoryRegistry
-    function factoriesToPoolFactory(address poolFactory)
+    function factoriesToProductFactory(address productFactory)
         public
         view
         returns (address votingRewardsFactory, address gaugeFactory)
     {
-        FactoriesToPoolFactory memory f = _factoriesToPoolsFactory[poolFactory];
+        FactoriesToProductFactory memory f = _factoriesToProductFactory[productFactory];
         votingRewardsFactory = f.votingRewardsFactory;
         gaugeFactory = f.gaugeFactory;
     }
 
     /// @inheritdoc IFactoryRegistry
-    function poolFactories() external view returns (address[] memory) {
-        return _poolFactories.values();
+    function productFactories() external view returns (address[] memory) {
+        return _productFactories.values();
     }
 
     /// @inheritdoc IFactoryRegistry
-    function isPoolFactoryApproved(address poolFactory) external view returns (bool) {
-        return _poolFactories.contains(poolFactory);
+    function isProductFactoryApproved(address productFactory) external view returns (bool) {
+        return _productFactories.contains(productFactory);
     }
 
     /// @inheritdoc IFactoryRegistry
-    function poolFactoriesLength() external view returns (uint256) {
-        return _poolFactories.length();
+    function productFactoriesLength() external view returns (uint256) {
+        return _productFactories.length();
     }
 }

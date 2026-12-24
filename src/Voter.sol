@@ -5,9 +5,8 @@ import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 import {IVotingRewardsFactory} from "./interfaces/factories/IVotingRewardsFactory.sol";
 import {IGauge} from "./interfaces/IGauge.sol";
 import {IGaugeFactory} from "./interfaces/factories/IGaugeFactory.sol";
-import {IMinter} from "./interfaces/IMinter.sol";
-import {IPool} from "./interfaces/IPool.sol";
-import {IPoolFactory} from "./interfaces/factories/IPoolFactory.sol";
+import {IEmissionsController} from "./interfaces/IEmissionsController.sol";
+import {IProductFactory} from "./interfaces/factories/IProductFactory.sol";
 import {IReward} from "./interfaces/IReward.sol";
 import {IVoter} from "./interfaces/IVoter.sol";
 import {IVotingEscrow} from "./interfaces/IVotingEscrow.sol";
@@ -34,9 +33,9 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     /// @notice Base token of ve contract
     address internal immutable rewardToken;
     /// @notice Rewards are released over 7 days
-    uint256 internal constant DURATION = 7 days;
+    uint256 internal constant DURATION = 12 weeks;
     /// @inheritdoc IVoter
-    address public minter;
+    address public emissionsController;
     /// @inheritdoc IVoter
     address public governor;
     /// @inheritdoc IVoter
@@ -50,12 +49,12 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     uint256 public maxVotingNum;
     uint256 internal constant MIN_MAXVOTINGNUM = 10;
 
-    /// @dev All pools viable for incentives
-    address[] public pools;
+    /// @dev All targets viable for incentives
+    address[] public targets;
     /// @inheritdoc IVoter
     mapping(address => address) public gauges;
     /// @inheritdoc IVoter
-    mapping(address => address) public poolForGauge;
+    mapping(address => address) public targetForGauge;
     /// @inheritdoc IVoter
     //mapping(address => address) public gaugeToFees;
     /// @inheritdoc IVoter
@@ -64,8 +63,8 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     mapping(address => uint256) public weights;
     /// @inheritdoc IVoter
     mapping(uint256 => mapping(address => uint256)) public votes;
-    /// @dev NFT => List of pools voted for by NFT
-    mapping(uint256 => address[]) public poolVote;
+    /// @dev NFT => List of targets voted for by NFT
+    mapping(uint256 => address[]) public targetVote;
     /// @inheritdoc IVoter
     mapping(uint256 => uint256) public usedWeights;
     /// @inheritdoc IVoter
@@ -91,7 +90,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
         factoryRegistry = _factoryRegistry;
         rewardToken = IVotingEscrow(_ve).token();
         address _sender = _msgSender();
-        minter = _sender;
+        emissionsController = _sender;
         governor = _sender;
         epochGovernor = _sender;
         emergencyCouncil = _sender;
@@ -122,20 +121,20 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @dev requires initialization with at least rewardToken
-    function initialize(address[] calldata _tokens, address _minter) external {
-        if (_msgSender() != minter) revert NotMinter();
+    function initialize(address[] calldata _tokens, address _emissionsController) external {
+        if (_msgSender() != emissionsController) revert NotEmissionsController();
         uint256 _length = _tokens.length;
         for (uint256 i = 0; i < _length; i++) {
             _whitelistToken(_tokens[i], true);
         }
-        minter = _minter;
+        emissionsController = _emissionsController;
     }
 
     /// @inheritdoc IVoter
-    function setMinter(address _minter) external nonReentrant {
-        if (_msgSender() != minter) revert NotMinter();
-        if (_minter == address(0)) revert ZeroAddress();
-        minter = _minter;
+    function setEmissionsController(address _emissionsController) external nonReentrant {
+        if (_msgSender() != emissionsController) revert NotEmissionsController();
+        if (_emissionsController == address(0)) revert ZeroAddress();
+        emissionsController = _emissionsController;
     }
 
     function setGovernor(address _governor) public {
@@ -177,28 +176,28 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     function _reset(uint256 _tokenId) internal {
-        address[] storage _poolVote = poolVote[_tokenId];
-        uint256 _poolVoteCnt = _poolVote.length;
+        address[] storage _targetVote = targetVote[_tokenId];
+        uint256 _targetVoteCnt = _targetVote.length;
         uint256 _totalWeight = 0;
 
-        for (uint256 i = 0; i < _poolVoteCnt; i++) {
-            address _pool = _poolVote[i];
-            uint256 _votes = votes[_tokenId][_pool];
+        for (uint256 i = 0; i < _targetVoteCnt; i++) {
+            address _target = _targetVote[i];
+            uint256 _votes = votes[_tokenId][_target];
 
             if (_votes != 0) {
-                _updateFor(gauges[_pool]);
-                weights[_pool] -= _votes;
-                delete votes[_tokenId][_pool];
-                //IReward(gaugeToFees[gauges[_pool]])._withdraw(_votes, _tokenId);
-                IReward(gaugeToIncentive[gauges[_pool]])._withdraw(_votes, _tokenId);
+                _updateFor(gauges[_target]);
+                weights[_target] -= _votes;
+                delete votes[_tokenId][_target];
+                //IReward(gaugeToFees[gauges[_target]])._withdraw(_votes, _tokenId);
+                IReward(gaugeToIncentive[gauges[_target]])._withdraw(_votes, _tokenId);
                 _totalWeight += _votes;
-                emit Abstained(_msgSender(), _pool, _tokenId, _votes, weights[_pool], block.timestamp);
+                emit Abstained(_msgSender(), _target, _tokenId, _votes, weights[_target], block.timestamp);
             }
         }
         IVotingEscrow(ve).voting(_tokenId, false);
         totalWeight -= _totalWeight;
         usedWeights[_tokenId] = 0;
-        delete poolVote[_tokenId];
+        delete targetVote[_tokenId];
     }
 
     /// @inheritdoc IVoter
@@ -213,48 +212,50 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     function _poke(uint256 _tokenId, uint256 _weight) internal {
-        address[] memory _poolVote = poolVote[_tokenId];
-        uint256 _poolCnt = _poolVote.length;
-        uint256[] memory _weights = new uint256[](_poolCnt);
+        address[] memory _targetVote = targetVote[_tokenId];
+        uint256 _targetCnt = _targetVote.length;
+        uint256[] memory _weights = new uint256[](_targetCnt);
 
-        for (uint256 i = 0; i < _poolCnt; i++) {
-            _weights[i] = votes[_tokenId][_poolVote[i]];
+        for (uint256 i = 0; i < _targetCnt; i++) {
+            _weights[i] = votes[_tokenId][_targetVote[i]];
         }
-        _vote(_tokenId, _weight, _poolVote, _weights);
+        _vote(_tokenId, _weight, _targetVote, _weights);
     }
 
-    function _vote(uint256 _tokenId, uint256 _weight, address[] memory _poolVote, uint256[] memory _weights) internal {
+    function _vote(uint256 _tokenId, uint256 _weight, address[] memory _targetVote, uint256[] memory _weights)
+        internal
+    {
         _reset(_tokenId);
-        uint256 _poolCnt = _poolVote.length;
+        uint256 _targetCnt = _targetVote.length;
         uint256 _totalVoteWeight = 0;
         uint256 _totalWeight = 0;
         uint256 _usedWeight = 0;
 
-        for (uint256 i = 0; i < _poolCnt; i++) {
+        for (uint256 i = 0; i < _targetCnt; i++) {
             _totalVoteWeight += _weights[i];
         }
 
-        for (uint256 i = 0; i < _poolCnt; i++) {
-            address _pool = _poolVote[i];
-            address _gauge = gauges[_pool];
-            if (_gauge == address(0)) revert GaugeDoesNotExist(_pool);
+        for (uint256 i = 0; i < _targetCnt; i++) {
+            address _target = _targetVote[i];
+            address _gauge = gauges[_target];
+            if (_gauge == address(0)) revert GaugeDoesNotExist(_target);
             if (!isAlive[_gauge]) revert GaugeNotAlive(_gauge);
 
             if (isGauge[_gauge]) {
-                uint256 _poolWeight = (_weights[i] * _weight) / _totalVoteWeight;
-                if (votes[_tokenId][_pool] != 0) revert NonZeroVotes();
-                if (_poolWeight == 0) revert ZeroBalance();
+                uint256 _targetWeight = (_weights[i] * _weight) / _totalVoteWeight;
+                if (votes[_tokenId][_target] != 0) revert NonZeroVotes();
+                if (_targetWeight == 0) revert ZeroBalance();
                 _updateFor(_gauge);
 
-                poolVote[_tokenId].push(_pool);
+                targetVote[_tokenId].push(_target);
 
-                weights[_pool] += _poolWeight;
-                votes[_tokenId][_pool] += _poolWeight;
-                //IReward(gaugeToFees[_gauge])._deposit(_poolWeight, _tokenId);
-                IReward(gaugeToIncentive[_gauge])._deposit(_poolWeight, _tokenId);
-                _usedWeight += _poolWeight;
-                _totalWeight += _poolWeight;
-                emit Voted(_msgSender(), _pool, _tokenId, _poolWeight, weights[_pool], block.timestamp);
+                weights[_target] += _targetWeight;
+                votes[_tokenId][_target] += _targetWeight;
+                //IReward(gaugeToFees[_gauge])._deposit(_targetWeight, _tokenId);
+                IReward(gaugeToIncentive[_gauge])._deposit(_targetWeight, _tokenId);
+                _usedWeight += _targetWeight;
+                _totalWeight += _targetWeight;
+                emit Voted(_msgSender(), _target, _tokenId, _targetWeight, weights[_target], block.timestamp);
             }
         }
         if (_usedWeight > 0) IVotingEscrow(ve).voting(_tokenId, true);
@@ -263,7 +264,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IVoter
-    function vote(uint256 _tokenId, address[] calldata _poolVote, uint256[] calldata _weights)
+    function vote(uint256 _tokenId, address[] calldata _targetVote, uint256[] calldata _weights)
         external
         onlyNewEpoch(_tokenId)
         nonReentrant
@@ -272,8 +273,8 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
         if (!IVotingEscrow(ve).isApprovedOrOwner(_sender, _tokenId)) {
             revert NotApprovedOrOwner();
         }
-        if (_poolVote.length != _weights.length) revert UnequalLengths();
-        if (_poolVote.length > maxVotingNum) revert TooManyPools();
+        if (_targetVote.length != _weights.length) revert UnequalLengths();
+        if (_targetVote.length > maxVotingNum) revert TooManyTargets();
         if (IVotingEscrow(ve).deactivated(_tokenId)) {
             revert InactiveManagedNFT();
         }
@@ -283,7 +284,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
         }
         lastVoted[_tokenId] = _timestamp;
         uint256 _weight = IVotingEscrow(ve).balanceOfNFT(_tokenId);
-        _vote(_tokenId, _weight, _poolVote, _weights);
+        _vote(_tokenId, _weight, _targetVote, _weights);
     }
 
     /// @inheritdoc IVoter
@@ -346,65 +347,44 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     /// @inheritdoc IVoter
-    function createGauge(address _poolFactory, uint8 _poolId) external nonReentrant returns (address) {
+    function createGauge(address _productFactory, uint256 _id) external nonReentrant returns (address) {
         address sender = _msgSender();
-        if (!IFactoryRegistry(factoryRegistry).isPoolFactoryApproved(_poolFactory)) revert FactoryPathNotApproved();
+        IFactoryRegistry registry = IFactoryRegistry(factoryRegistry);
+        if (!registry.isProductFactoryApproved(_productFactory)) revert FactoryPathNotApproved();
 
-        address _pool = IPoolFactory(_poolFactory).getPool(_poolId);
+        // the target (lending pool, vault, RWA token, ...) is what veNFTs vote on
+        address _target = IProductFactory(_productFactory).getTarget(_id);
+        if (_target == address(0)) revert NotATarget();
+        if (gauges[_target] != address(0)) revert GaugeExists();
+        if (sender != governor && !IProductFactory(_productFactory).isTarget(_id)) revert NotATarget();
 
-        if (gauges[_pool] != address(0)) revert GaugeExists();
-
-        (address votingRewardsFactory, address gaugeFactory) =
-            IFactoryRegistry(factoryRegistry).factoriesToPoolFactory(_poolFactory);
+        (address votingRewardsFactory, address gaugeFactory) = registry.factoriesToProductFactory(_productFactory);
         address[] memory rewards = new address[](1);
-
-        bool isPool = IPoolFactory(_poolFactory).isPool(_poolId);
-
-        if (sender != governor) {
-            if (!isPool) revert NotAPool();
-        }
-
         address _incentiveVotingReward = IVotingRewardsFactory(votingRewardsFactory).createRewards(rewards);
+        address _gauge = IGaugeFactory(gaugeFactory).createGauge(_target, rewardToken);
 
-        address _gauge = IGaugeFactory(gaugeFactory).createGauge(rewardToken);
-
-        //gaugeToFees[_gauge] = _feeVotingReward;
         gaugeToIncentive[_gauge] = _incentiveVotingReward;
-        gauges[_pool] = _gauge;
-        poolForGauge[_gauge] = _pool;
+        gauges[_target] = _gauge;
+        targetForGauge[_gauge] = _target;
         isGauge[_gauge] = true;
         isAlive[_gauge] = true;
         _updateFor(_gauge);
-        pools.push(_pool);
+        targets.push(_target);
 
         emit GaugeCreated(
-            _poolFactory, votingRewardsFactory, gaugeFactory, _pool, _incentiveVotingReward, _gauge, sender
+            _productFactory, votingRewardsFactory, gaugeFactory, _target, _incentiveVotingReward, _gauge, sender
         );
         return _gauge;
-    }
-
-    /// @inheritdoc IVoter
-    function setGaugeRewardSplit(address _gauge, uint256 _collateralBps, uint256 _borrowBps) external {
-        if (_msgSender() != governor) revert NotGovernor();
-        if (!isGauge[_gauge]) revert NotAGauge();
-        IGauge(_gauge).setRewardSplit(_collateralBps, _borrowBps);
-    }
-
-    /// @inheritdoc IVoter
-    function setGaugeMerkleRoot(address _gauge, bytes32 _root) external {
-        if (_msgSender() != governor) revert NotGovernor();
-        if (!isGauge[_gauge]) revert NotAGauge();
-        IGauge(_gauge).setMerkleRoot(_root);
     }
 
     /// @inheritdoc IVoter
     function killGauge(address _gauge) external {
         if (_msgSender() != emergencyCouncil) revert NotEmergencyCouncil();
         if (!isAlive[_gauge]) revert GaugeAlreadyKilled();
-        // Return claimable back to minter
+        // Return claimable back to emissionsController
         uint256 _claimable = claimable[_gauge];
         if (_claimable > 0) {
-            IERC20(rewardToken).safeTransfer(minter, _claimable);
+            IERC20(rewardToken).safeTransfer(emissionsController, _claimable);
             delete claimable[_gauge];
         }
         isAlive[_gauge] = false;
@@ -421,13 +401,13 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
 
     /// @inheritdoc IVoter
     function length() external view returns (uint256) {
-        return pools.length;
+        return targets.length;
     }
 
     /// @inheritdoc IVoter
     function notifyRewardAmount(uint256 _amount) external {
         address sender = _msgSender();
-        if (sender != minter) revert NotMinter();
+        if (sender != emissionsController) revert NotEmissionsController();
         IERC20(rewardToken).safeTransferFrom(sender, address(this), _amount); // transfer the distribution in
         uint256 _ratio = (_amount * 1e18) / Math.max(totalWeight, 1); // 1e18 adjustment is removed during claim
         if (_ratio > 0) {
@@ -447,7 +427,7 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     /// @inheritdoc IVoter
     function updateFor(uint256 start, uint256 end) external {
         for (uint256 i = start; i < end; i++) {
-            _updateFor(gauges[pools[i]]);
+            _updateFor(gauges[targets[i]]);
         }
     }
 
@@ -457,8 +437,8 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
     }
 
     function _updateFor(address _gauge) internal {
-        address _pool = poolForGauge[_gauge];
-        uint256 _supplied = weights[_pool];
+        address _target = targetForGauge[_gauge];
+        uint256 _supplied = weights[_target];
         if (_supplied > 0) {
             uint256 _supplyIndex = supplyIndex[_gauge];
             uint256 _index = index; // get global index0 for accumulated distribution
@@ -469,19 +449,11 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
                 if (isAlive[_gauge]) {
                     claimable[_gauge] += _share;
                 } else {
-                    IERC20(rewardToken).safeTransfer(minter, _share); // send rewards back to Minter so they're not stuck in Voter
+                    IERC20(rewardToken).safeTransfer(emissionsController, _share); // send rewards back to EmissionsController so they're not stuck in Voter
                 }
             }
         } else {
             supplyIndex[_gauge] = index; // new users are set to the default global state
-        }
-    }
-
-    /// @inheritdoc IVoter
-    function claimRewards(address[] memory _gauges, uint256[] memory _rewards, bytes32[][] memory _proofs) external {
-        uint256 _length = _gauges.length;
-        for (uint256 i = 0; i < _length; i++) {
-            IGauge(_gauges[i]).getReward(_rewards[i], _proofs[i]);
         }
     }
 
@@ -520,15 +492,15 @@ contract Voter is IVoter, ERC2771Context, ReentrancyGuardTransient {
 
     /// @inheritdoc IVoter
     function distribute(uint256 _start, uint256 _finish) external nonReentrant {
-        IMinter(minter).updatePeriod();
+        IEmissionsController(emissionsController).updatePeriod();
         for (uint256 x = _start; x < _finish; x++) {
-            _distribute(gauges[pools[x]]);
+            _distribute(gauges[targets[x]]);
         }
     }
 
     /// @inheritdoc IVoter
     function distribute(address[] memory _gauges) external nonReentrant {
-        IMinter(minter).updatePeriod();
+        IEmissionsController(emissionsController).updatePeriod();
         uint256 _length = _gauges.length;
         for (uint256 x = 0; x < _length; x++) {
             _distribute(_gauges[x]);

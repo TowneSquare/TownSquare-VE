@@ -21,6 +21,16 @@ contract MockVoter is Ownable2Step {
         rewardToken = _rewardToken;
     }
 
+    /// @notice Gauges authorise governor-only calls against Voter.governor(); this mock relays them itself
+    function governor() external view returns (address) {
+        return address(this);
+    }
+
+    /// @notice Every gauge is alive in this mock
+    function isAlive(address) external pure returns (bool) {
+        return true;
+    }
+
     /// @notice Set the merkle root on a TownSqGauge.
     function setMerkleRoot(address _gauge, bytes32 _root) external onlyOwner {
         ITownSqGauge(_gauge).setMerkleRoot(_root);
